@@ -57,6 +57,14 @@
   let selectedPayment = 'phonepe';
   let upiAwaitingConfirm = false;
   let draftUtr = '';
+  let checkoutOrderRef = '';
+
+  function getCheckoutOrderRef() {
+    if (!checkoutOrderRef) {
+      checkoutOrderRef = `${Math.floor(1000000000 + Math.random() * 9000000000)}`;
+    }
+    return checkoutOrderRef;
+  }
   let activeCatSidebar = 'for-you';
 
   // Admin dashboard UI state
@@ -861,9 +869,12 @@
       const payCfg = state.settings.payment || DATA.defaultSettings.payment;
       const firstCartProd = getProduct(state.cart[0]?.productId);
       const upiId = (payCfg.upiId || 'offerzonee@ybl').trim();
-      const payeeName = (payCfg.payeeName || state.settings.storeName || 'Offer Zonee').trim();
+      const payeeName = (payCfg.payeeName || 'OfferZone').trim();
+      const txNotePrefix = (payCfg.txNotePrefix || `Paying To ${payeeName} ORDER`).trim();
+      const orderRef = getCheckoutOrderRef();
+      const txNote = `${txNotePrefix}${orderRef}`;
       const amount = totals.offerTotal;
-      const upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payeeName)}&am=${amount}&cu=INR&tn=${encodeURIComponent('Order at ' + payeeName)}`;
+      const upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payeeName)}&tr=ORDER${orderRef}&tn=${encodeURIComponent(txNote)}&am=${amount}&cu=INR&mode=02`;
       const qrSrc = payCfg.qrImage
         ? payCfg.qrImage
         : `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiUri)}`;
@@ -936,7 +947,10 @@
                   <button type="button" class="upi-yellow-btn" id="payPhonePeBtn">Pay ₹${amount}</button>
                   ${upiAwaitingConfirm ? `
                     <div class="upi-qr-panel">
-                      <div style="font-size:12px;font-weight:700;color:#111827;">UPI ID: <span style="color:#2874F0;">${escapeHtml(upiId)}</span></div>
+                      <div style="display:inline-block;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:600;color:#334155;margin-bottom:6px;">
+                        ${escapeHtml(txNote)}
+                      </div>
+                      <div style="font-size:12px;font-weight:700;color:#111827;">Payee: <strong>${escapeHtml(payeeName)}</strong> &bull; UPI: <span style="color:#2874F0;">${escapeHtml(upiId)}</span></div>
                       <input type="text" id="utrInput" class="admin-input" style="margin-top:8px;font-size:12.5px;" value="${escapeHtml(draftUtr)}" placeholder="${payCfg.requireUtrOnUpi ? 'Enter 12-digit UTR / Ref No. *' : 'UTR / Transaction ID (Optional)'}" />
                       <button type="button" class="pdp-btn-solid" id="confirmUpiOrderBtn" style="width:100%;margin-top:8px;">I Have Paid ₹${amount} — Confirm Order</button>
                     </div>
@@ -958,7 +972,10 @@
                   <button type="button" class="upi-yellow-btn" id="payPaytmBtn">Pay ₹${amount}</button>
                   ${upiAwaitingConfirm ? `
                     <div class="upi-qr-panel">
-                      <div style="font-size:12px;font-weight:700;color:#111827;">UPI ID: <span style="color:#2874F0;">${escapeHtml(upiId)}</span></div>
+                      <div style="display:inline-block;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:600;color:#334155;margin-bottom:6px;">
+                        ${escapeHtml(txNote)}
+                      </div>
+                      <div style="font-size:12px;font-weight:700;color:#111827;">Payee: <strong>${escapeHtml(payeeName)}</strong> &bull; UPI: <span style="color:#2874F0;">${escapeHtml(upiId)}</span></div>
                       <input type="text" id="utrInput" class="admin-input" style="margin-top:8px;font-size:12.5px;" value="${escapeHtml(draftUtr)}" placeholder="${payCfg.requireUtrOnUpi ? 'Enter 12-digit UTR / Ref No. *' : 'UTR / Transaction ID (Optional)'}" />
                       <button type="button" class="pdp-btn-solid" id="confirmUpiOrderBtn" style="width:100%;margin-top:8px;">I Have Paid ₹${amount} — Confirm Order</button>
                     </div>
@@ -980,6 +997,9 @@
                   <div class="upi-qr-panel">
                     <div style="font-size:12.5px;font-weight:700;color:#111827;">Scan with PhonePe, Paytm, GPay or any UPI App</div>
                     <img src="${escapeHtml(qrSrc)}" alt="UPI Payment QR Code" />
+                    <div style="display:inline-block;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:600;color:#334155;margin-bottom:5px;">
+                      ${escapeHtml(txNote)}
+                    </div>
                     <div style="font-size:11.5px;color:#475569;margin-bottom:6px;">
                       Payee: <strong>${escapeHtml(payeeName)}</strong> &bull; UPI: <strong>${escapeHtml(upiId)}</strong>
                       <button type="button" id="copyUpiIdBtn" style="margin-left:5px;color:#2874F0;font-weight:700;">Copy</button>
@@ -1150,6 +1170,9 @@
     };
     state.orders.unshift(newOrder);
     state.cart = [];
+    checkoutOrderRef = '';
+    draftUtr = '';
+    upiAwaitingConfirm = false;
     saveState();
     updateBadges();
     trackFbEvent('Purchase', { value: totals.offerTotal, currency: 'INR' });
@@ -1941,8 +1964,12 @@
             <input type="text" id="payUpiId" class="admin-input" required value="${escapeHtml(p.upiId || '')}" placeholder="e.g. yourname@ybl or 9876543210@paytm" />
           </div>
           <div>
-            <label style="font-size:12px;font-weight:600;">Merchant / Payee Name</label>
-            <input type="text" id="payPayeeName" class="admin-input" required value="${escapeHtml(p.payeeName || state.settings.storeName)}" placeholder="Offer Zonee" />
+            <label style="font-size:12px;font-weight:600;">Merchant / Payee Name (Shown in PhonePe/Paytm)</label>
+            <input type="text" id="payPayeeName" class="admin-input" required value="${escapeHtml(p.payeeName || 'OfferZone')}" placeholder="OfferZone" />
+          </div>
+          <div class="admin-span-2">
+            <label style="font-size:12px;font-weight:600;">UPI Payment Note Prefix (Shown in Paytm/PhonePe)</label>
+            <input type="text" id="payTxNotePrefix" class="admin-input" required value="${escapeHtml(p.txNotePrefix || 'Paying To OfferZone ORDER')}" placeholder="Paying To OfferZone ORDER" />
           </div>
 
           <div class="admin-span-2" style="display:flex;gap:12px;align-items:center;background:#F8FAFC;padding:10px;border-radius:10px;border:1px solid #E2E8F0;">
@@ -2020,7 +2047,8 @@
       e.preventDefault();
       state.settings.payment = {
         upiId: $('payUpiId').value.trim() || 'offerzonee@ybl',
-        payeeName: $('payPayeeName').value.trim() || state.settings.storeName,
+        payeeName: $('payPayeeName').value.trim() || 'OfferZone',
+        txNotePrefix: $('payTxNotePrefix').value.trim() || 'Paying To OfferZone ORDER',
         qrImage: pendingQrData,
         enablePhonePe: $('payEnPhonePe').checked,
         showFastestBadge: $('payFastestBadge').checked,

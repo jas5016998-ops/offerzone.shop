@@ -12,7 +12,8 @@ window.APP_DATA = {
     codAvailable: true,
     payment: {
       upiId: 'offerzonee@ybl',
-      payeeName: 'Offer Zonee',
+      payeeName: 'OfferZone',
+      txNotePrefix: 'Paying To OfferZone ORDER',
       qrImage: '',
       enablePhonePe: true,
       showFastestBadge: true,
