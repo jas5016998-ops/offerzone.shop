@@ -1787,7 +1787,7 @@
   }
 
   function openProfileSheet() {
-    openSheet('My Account & Seller Tools', `
+    openSheet('My Account', `
       <div style="display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--border-light);">
         <img src="assets/avatar.png" alt="Avatar" style="width:48px;height:48px;border-radius:50%;border:1.5px solid #D7ECFA;" />
         <div>
@@ -1796,13 +1796,11 @@
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px;padding-top:12px;">
-        <button class="pay-option active" id="profAdminBtn"><span>⚙️ <strong>Seller Admin Dashboard</strong> (Upload/Edit/Orders)</span><span>›</span></button>
         <button class="pay-option" id="profOrdersBtn"><span>📦 My Orders (${state.orders.length})</span><span>›</span></button>
         <button class="pay-option" id="profWishlistBtn"><span>❤️ My Wishlist (${state.wishlist.length})</span><span>›</span></button>
         <button class="pay-option" id="profReferBtn"><span>🎁 Refer and Earn ₹100</span><span>›</span></button>
       </div>
     `);
-    $('profAdminBtn').addEventListener('click', () => { closeSheet(); openAdminDashboard('overview'); });
     $('profOrdersBtn').addEventListener('click', () => { closeSheet(); switchTab('orders'); });
     $('profWishlistBtn').addEventListener('click', () => {
       closeSheet();
@@ -1939,8 +1937,7 @@
       syncOverlayScrollLock();
     });
 
-    // Admin Dashboard Triggers (Same URL via #admin, footer, or profile)
-    $('footerAdminBtn').addEventListener('click', () => openAdminDashboard('overview'));
+    // Admin Dashboard Triggers (Direct #admin route only; hidden from storefront UI)
     $('adminBackBtn').addEventListener('click', closeAdminDashboard);
     $('adminQuickUploadBtn').addEventListener('click', () => {
       adminTab = 'products';
