@@ -1,0 +1,1990 @@
+(() => {
+  const DATA = window.APP_DATA;
+  const STORAGE_KEY = 'offer_zonee_state_v2';
+
+  function clone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function loadState() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          activeTab: 'home',
+          activePrimary: parsed.activePrimary || 'for-you',
+          activeSub: parsed.activeSub !== undefined ? parsed.activeSub : 'face-wash',
+          subFilterActive: !!parsed.subFilterActive,
+          searchQuery: '',
+          location: parsed.location || { city: 'Nagaon', pin: '782123', state: 'Assam' },
+          products: Array.isArray(parsed.products) && parsed.products.length ? parsed.products : clone(DATA.products),
+          settings: { ...clone(DATA.defaultSettings), ...(parsed.settings || {}) },
+          cart: Array.isArray(parsed.cart) ? parsed.cart : clone(DATA.defaultCart),
+          wishlist: Array.isArray(parsed.wishlist) ? parsed.wishlist : [],
+          orders: Array.isArray(parsed.orders) ? parsed.orders : clone(DATA.defaultOrders)
+        };
+      }
+    } catch (_) {}
+    return {
+      activeTab: 'home',
+      activePrimary: 'for-you',
+      activeSub: 'face-wash',
+      subFilterActive: false,
+      searchQuery: '',
+      location: { city: 'Nagaon', pin: '782123', state: 'Assam' },
+      products: clone(DATA.products),
+      settings: clone(DATA.defaultSettings),
+      cart: clone(DATA.defaultCart),
+      wishlist: [],
+      orders: clone(DATA.defaultOrders)
+    };
+  }
+
+  let state = loadState();
+  let currentPdp = null;
+  let pdpSelectedSize = '';
+  let pdpSelectedStyle = '';
+  let checkoutStep = 1;
+  let selectedPayment = 'cod';
+  let activeCatSidebar = 'for-you';
+
+  // Admin dashboard UI state
+  let adminTab = 'overview';
+  let adminProductSearch = '';
+  let adminProductCatFilter = 'all';
+  let editingProductId = null; // null = closed, 'NEW' = create, or product id
+  let uploadedImageDataUrl = '';
+
+  const timers = {};
+  function syncTimersFromProducts() {
+    state.products.forEach((p) => {
+      if (p.timerSeconds > 0 && timers[p.id] === undefined) {
+        timers[p.id] = p.timerSeconds;
+      }
+    });
+  }
+  syncTimersFromProducts();
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        activePrimary: state.activePrimary,
+        activeSub: state.activeSub,
+        subFilterActive: state.subFilterActive,
+        location: state.location,
+        products: state.products,
+        settings: state.settings,
+        cart: state.cart,
+        wishlist: state.wishlist,
+        orders: state.orders
+      }));
+    } catch (err) {
+      showToast('Storage full! Use smaller image or URL.');
+    }
+  }
+
+  const $ = (id) => document.getElementById(id);
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatTimer(sec) {
+    const s = Math.max(0, sec);
+    const h = String(Math.floor(s / 3600)).padStart(2, '0');
+    const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+    const r = String(s % 60).padStart(2, '0');
+    return `${h}h : ${m}m : ${r}s`;
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+  }
+
+  function getProduct(id) {
+    return state.products.find((p) => p.id === id);
+  }
+
+  function getTotalCartQty() {
+    return state.cart.reduce((sum, item) => sum + item.qty, 0);
+  }
+
+  // ================= META / FACEBOOK PIXEL TRACKER =================
+  let pixelLoadedForId = '';
+  function initMetaPixel() {
+    const pid = (state.settings.metaPixelId || '').trim();
+    if (!/^\d{10,20}$/.test(pid) || pixelLoadedForId === pid) return;
+    pixelLoadedForId = pid;
+    /* Standard Meta Pixel snippet */
+    !(function (f, b, e, v, n, t, s) {
+      if (f.fbq) return;
+      n = f.fbq = function () {
+        n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments);
+      };
+      if (!f._fbq) f._fbq = n;
+      n.push = n;
+      n.loaded = !0;
+      n.version = '2.0';
+      n.queue = [];
+      t = b.createElement(e);
+      t.async = !0;
+      t.src = v;
+      s = b.getElementsByTagName(e)[0];
+      s.parentNode.insertBefore(t, s);
+    })(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
+    window.fbq('init', pid);
+    window.fbq('track', 'PageView');
+  }
+
+  function trackFbEvent(eventName, params) {
+    if (typeof window.fbq === 'function' && pixelLoadedForId) {
+      window.fbq('track', eventName, params || {});
+    }
+  }
+
+  function syncOverlayScrollLock() {
+    const anyOpen = !(
+      $('pdpOverlay').classList.contains('hidden') &&
+      $('cartOverlay').classList.contains('hidden') &&
+      $('wishlistOverlay').classList.contains('hidden') &&
+      $('policyOverlay').classList.contains('hidden') &&
+      $('adminOverlay').classList.contains('hidden')
+    );
+    document.body.classList.toggle('overlay-open', anyOpen);
+  }
+
+  function updateBadges() {
+    const count = getTotalCartQty();
+    $('cartBadge').textContent = count;
+    $('pdpCartBadge').textContent = count;
+    $('cartBadge').classList.toggle('hidden', count === 0);
+    $('pdpCartBadge').classList.toggle('hidden', count === 0);
+
+    const wCount = state.wishlist.length;
+    $('wishlistBadge').textContent = wCount;
+    $('wishlistBadge').classList.toggle('hidden', wCount === 0);
+
+    $('locationLabel').textContent = `${state.location.city} - ${state.location.pin}`;
+    renderStoreFooterMeta();
+  }
+
+  function renderStoreFooterMeta() {
+    const s = state.settings;
+    const el = $('footerBizMeta');
+    if (!el) return;
+    el.innerHTML = `
+      <strong>${escapeHtml(s.storeName)}</strong> (${escapeHtml(s.domain)}) &bull; ${escapeHtml(s.businessAddress)}<br/>
+      Support: ${escapeHtml(s.supportEmail)} &bull; ${escapeHtml(s.supportPhone)}
+    `;
+    if ($('adminBrandTitle')) {
+      $('adminBrandTitle').textContent = `${s.storeName} Admin`;
+    }
+    document.title = `${s.storeName} - Online Shopping for Women, Men, Kids Fashion & Lifestyle`;
+  }
+
+  // ================= RENDER HOME CATEGORIES =================
+  function renderPrimaryCategories() {
+    const row = $('primaryCatsRow');
+    row.innerHTML = DATA.primaryCategories.map((cat) => {
+      const isActive = state.activePrimary === cat.id;
+      return `
+        <button class="primary-cat-card ${isActive ? 'active' : ''}" data-primary="${cat.id}">
+          <div class="primary-cat-img-wrap">
+            <img src="${cat.image}" alt="${cat.label}" />
+            ${cat.badge ? `<span class="primary-cat-gold-pill">${cat.badge}</span>` : ''}
+          </div>
+          <span class="primary-cat-label">${cat.label}</span>
+          <span class="primary-cat-check">✓</span>
+        </button>
+      `;
+    }).join('');
+
+    row.querySelectorAll('.primary-cat-card').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activePrimary = btn.dataset.primary;
+        state.subFilterActive = false;
+        saveState();
+        renderPrimaryCategories();
+        renderSubCategories();
+        renderHomeProducts();
+      });
+    });
+  }
+
+  function renderSubCategories() {
+    const row = $('subCatsRow');
+    row.innerHTML = DATA.subCategories.map((sub) => {
+      const isActive = state.activeSub === sub.id;
+      return `
+        <button class="sub-cat-item ${isActive ? 'active' : ''}" data-sub="${sub.id}">
+          <div class="sub-cat-thumb">
+            <img src="${sub.image}" alt="${sub.label}" />
+          </div>
+          <span class="sub-cat-label">${sub.label}</span>
+        </button>
+      `;
+    }).join('');
+
+    row.querySelectorAll('.sub-cat-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const subId = btn.dataset.sub;
+        if (state.activeSub === subId && state.subFilterActive) {
+          state.subFilterActive = false;
+        } else {
+          state.activeSub = subId;
+          state.subFilterActive = true;
+        }
+        saveState();
+        renderSubCategories();
+        renderHomeProducts();
+      });
+    });
+  }
+
+  // ================= RENDER PRODUCT CARD =================
+  function buildProductCardHtml(p) {
+    const wished = state.wishlist.includes(p.id);
+    const hasTimer = p.isMall && p.timerSeconds > 0;
+    const timerStr = hasTimer ? formatTimer(timers[p.id] ?? p.timerSeconds) : '';
+
+    return `
+      <article class="product-card" data-pid="${escapeHtml(p.id)}">
+        <div class="product-img-wrap">
+          <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" loading="lazy" />
+          <button class="wish-circle-btn ${wished ? 'wished' : ''}" data-wish="${escapeHtml(p.id)}" aria-label="Toggle Wishlist">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#353543" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+            </svg>
+          </button>
+          ${p.isMall ? `
+            <div class="mall-timer-row">
+              <span class="mall-pill">✓ Mall</span>
+              ${hasTimer ? `<span class="timer-pill" data-timer-id="${escapeHtml(p.id)}">⏱ ${timerStr}</span>` : ''}
+            </div>
+          ` : ''}
+        </div>
+        <div class="product-info">
+          <div class="product-tags-row">
+            ${p.isAd ? `<span class="tag-ad">Ad</span>` : ''}
+            ${(p.tags || []).map((t) => `<span class="tag-chip">${escapeHtml(t)}</span>`).join('')}
+          </div>
+          <div class="product-price-row">
+            <span class="price-now">₹${p.price}</span>
+            ${p.mrp ? `<span class="price-mrp">${p.mrp}</span>` : ''}
+            ${p.discountPct ? `<span class="price-off">${p.discountPct}% off</span>` : ''}
+          </div>
+          <div class="special-offer-line">${escapeHtml(p.offerText || `₹${p.offerPrice || p.price} with 1 Special Offer`)}</div>
+          <div class="rating-row">
+            <span class="rating-pill">${escapeHtml(p.rating || '4.2')} ★</span>
+            <span class="rating-count">(${escapeHtml(p.ratingCount || '120')})</span>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function attachProductGridEvents(container) {
+    container.querySelectorAll('.product-card').forEach((card) => {
+      card.addEventListener('click', (e) => {
+        const wishBtn = e.target.closest('.wish-circle-btn');
+        if (wishBtn) {
+          e.stopPropagation();
+          toggleWishlist(wishBtn.dataset.wish);
+          return;
+        }
+        openPdp(card.dataset.pid);
+      });
+    });
+  }
+
+  function getFilteredHomeProducts() {
+    const q = state.searchQuery.trim().toLowerCase();
+    let list = state.products.filter((p) => !p.outOfStock);
+
+    if (q) {
+      list = list.filter((p) => {
+        const hay = `${p.id} ${p.title} ${(p.tags || []).join(' ')} ${p.primaryCat} ${p.subCat}`.toLowerCase();
+        return hay.includes(q);
+      });
+    } else {
+      if (state.activePrimary !== 'for-you') {
+        const byPrimary = list.filter((p) => p.primaryCat === state.activePrimary);
+        const rest = list.filter((p) => p.primaryCat !== state.activePrimary);
+        list = [...byPrimary, ...rest];
+      }
+      if (state.subFilterActive) {
+        list = list.filter((p) => p.subCat === state.activeSub);
+      }
+    }
+    return list;
+  }
+
+  function renderHomeProducts() {
+    const grid = $('homeProductGrid');
+    const empty = $('homeEmptyState');
+    const filterBar = $('activeFilterBar');
+    const list = getFilteredHomeProducts();
+
+    const hasSearch = state.searchQuery.trim().length > 0;
+    const hasFilter = hasSearch || state.activePrimary !== 'for-you' || state.subFilterActive;
+
+    if (hasFilter) {
+      filterBar.classList.remove('hidden');
+      const parts = [];
+      if (hasSearch) parts.push(`Search: "${state.searchQuery.trim()}"`);
+      if (state.activePrimary !== 'for-you') {
+        const pObj = DATA.primaryCategories.find((c) => c.id === state.activePrimary);
+        if (pObj) parts.push(pObj.label);
+      }
+      if (state.subFilterActive) {
+        const sObj = DATA.subCategories.find((c) => c.id === state.activeSub);
+        if (sObj) parts.push(sObj.label);
+      }
+      $('activeFilterText').textContent = `${parts.join(' • ')} (${list.length})`;
+    } else {
+      filterBar.classList.add('hidden');
+    }
+
+    if (list.length === 0) {
+      grid.innerHTML = '';
+      empty.classList.remove('hidden');
+      return;
+    }
+
+    empty.classList.add('hidden');
+    grid.innerHTML = list.map(buildProductCardHtml).join('');
+    attachProductGridEvents(grid);
+  }
+
+  function toggleWishlist(pid) {
+    const idx = state.wishlist.indexOf(pid);
+    if (idx === -1) {
+      state.wishlist.push(pid);
+      showToast('Added to Wishlist');
+    } else {
+      state.wishlist.splice(idx, 1);
+      showToast('Removed from Wishlist');
+    }
+    saveState();
+    updateBadges();
+    renderHomeProducts();
+    if (state.activeTab === 'mall') renderMallTab();
+    if (!$('wishlistOverlay').classList.contains('hidden')) renderWishlistOverlay();
+  }
+
+  // ================= TAB SWITCHING =================
+  function switchTab(tab) {
+    state.activeTab = tab;
+    document.querySelectorAll('.tab-view').forEach((v) => v.classList.add('hidden'));
+    $(`view-${tab}`).classList.remove('hidden');
+
+    document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tab);
+    });
+
+    $('floatingMicBtn').classList.toggle('hidden', tab !== 'home');
+
+    if (tab === 'categories') renderCategoriesTab();
+    if (tab === 'mall') renderMallTab();
+    if (tab === 'videos') renderVideosTab();
+    if (tab === 'orders') renderOrdersTab();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  function renderCategoriesTab() {
+    const sidebar = $('catSidebar');
+    const detail = $('catDetailPane');
+    const allCats = [
+      ...DATA.primaryCategories.map((c) => ({ id: c.id, label: c.label, image: c.image })),
+      ...DATA.subCategories.map((s) => ({ id: s.id, label: s.label, image: s.image }))
+    ];
+
+    sidebar.innerHTML = allCats.map((c) => `
+      <button class="cat-side-item ${activeCatSidebar === c.id ? 'active' : ''}" data-catid="${c.id}">
+        <img src="${c.image}" alt="${c.label}" />
+        <span>${c.label}</span>
+      </button>
+    `).join('');
+
+    sidebar.querySelectorAll('.cat-side-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeCatSidebar = btn.dataset.catid;
+        renderCategoriesTab();
+      });
+    });
+
+    const activeProducts = state.products.filter((p) => !p.outOfStock);
+    const matching = activeProducts.filter(
+      (p) => activeCatSidebar === 'for-you' || p.primaryCat === activeCatSidebar || p.subCat === activeCatSidebar
+    );
+    const items = matching.length ? matching : activeProducts;
+
+    detail.innerHTML = `
+      <h3 style="font-size:14px;font-weight:700;">Popular in ${allCats.find((x) => x.id === activeCatSidebar)?.label || 'Store'}</h3>
+      <div class="cat-detail-grid">
+        ${items.map((p) => `
+          <button class="cat-detail-tile" data-pid="${escapeHtml(p.id)}">
+            <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" />
+            <span>${escapeHtml((p.tags && p.tags[0]) || 'Item')} ₹${p.price}</span>
+          </button>
+        `).join('')}
+      </div>
+    `;
+
+    detail.querySelectorAll('.cat-detail-tile').forEach((btn) => {
+      btn.addEventListener('click', () => openPdp(btn.dataset.pid));
+    });
+  }
+
+  function renderMallTab() {
+    const mallItems = state.products.filter((p) => p.isMall && !p.outOfStock);
+    const grid = $('mallProductGrid');
+    grid.innerHTML = mallItems.map(buildProductCardHtml).join('');
+    attachProductGridEvents(grid);
+  }
+
+  function renderVideosTab() {
+    const grid = $('videoGrid');
+    grid.innerHTML = state.products.filter((p) => !p.outOfStock).map((p) => `
+      <div class="video-card" data-pid="${escapeHtml(p.id)}">
+        <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" />
+        <div class="video-play-circle">▶</div>
+        <div class="video-overlay-info">
+          <h4>${escapeHtml(p.title)}</h4>
+          <span>₹${p.price} &bull; ${escapeHtml(p.videoDuration || '0:25')}</span>
+        </div>
+      </div>
+    `).join('');
+
+    grid.querySelectorAll('.video-card').forEach((card) => {
+      card.addEventListener('click', () => openPdp(card.dataset.pid));
+    });
+  }
+
+  function renderOrdersTab() {
+    const list = $('ordersList');
+    $('ordersCountLabel').textContent = `${state.orders.length} order(s)`;
+    if (!state.orders.length) {
+      list.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-emoji">📦</div>
+          <h3>No orders placed yet</h3>
+          <p>Explore trending products and place your first order.</p>
+          <button class="btn-primary-sm" id="ordersShopNowBtn">Start Shopping</button>
+        </div>
+      `;
+      $('ordersShopNowBtn')?.addEventListener('click', () => switchTab('home'));
+      return;
+    }
+
+    list.innerHTML = state.orders.map((ord) => `
+      <div class="order-card">
+        <div class="order-top">
+          <span>Order #${escapeHtml(ord.orderId)} &bull; ${escapeHtml(ord.date)}</span>
+          <span class="order-status-pill">${escapeHtml(ord.status)}</span>
+        </div>
+        ${ord.items.map((it) => {
+          const p = getProduct(it.productId);
+          const title = p ? p.title : (it.title || it.productId);
+          const img = p ? p.image : (it.image || 'assets/prod-dress.jpg');
+          return `
+            <div class="order-item-row" data-pid="${escapeHtml(it.productId)}">
+              <img src="${escapeHtml(img)}" alt="${escapeHtml(title)}" />
+              <div class="order-item-meta">
+                <h4>${escapeHtml(title)}</h4>
+                <p>Size: <strong>${escapeHtml(it.size)}</strong> &bull; Style: ${escapeHtml(it.style)}</p>
+                <p>Qty: ${it.qty} &bull; Paid: <strong>₹${it.pricePaid}</strong> (${escapeHtml(ord.paymentMethod)})</p>
+                <p style="color:#8B8BA3;">Delivering to ${escapeHtml(ord.deliveryTo)}</p>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `).join('');
+
+    list.querySelectorAll('.order-item-row').forEach((row) => {
+      row.addEventListener('click', () => openPdp(row.dataset.pid));
+    });
+  }
+
+  // ================= PRODUCT DETAIL OVERLAY (SIZE & STYLE) =================
+  function openPdp(pid) {
+    const p = getProduct(pid);
+    if (!p) return;
+    currentPdp = p;
+    pdpSelectedSize = (p.sizes && p.sizes[0]) || 'Free Size';
+    pdpSelectedStyle = (p.styles && p.styles[0]) || 'Standard';
+
+    $('pdpHeaderTitle').textContent = p.title;
+    renderPdpBody();
+    $('pdpOverlay').classList.remove('hidden');
+    syncOverlayScrollLock();
+
+    trackFbEvent('ViewContent', {
+      content_ids: [p.id],
+      content_name: p.title,
+      content_type: 'product',
+      value: p.offerPrice || p.price,
+      currency: 'INR'
+    });
+  }
+
+  function renderPdpBody() {
+    const p = currentPdp;
+    const wished = state.wishlist.includes(p.id);
+    const specsHtml = Object.entries(p.specs || {})
+      .map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`)
+      .join('');
+
+    $('pdpBody').innerHTML = `
+      <div class="pdp-hero-img">
+        <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" />
+        <button class="wish-circle-btn ${wished ? 'wished' : ''}" id="pdpWishBtn" aria-label="Wishlist">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#353543" stroke-width="2">
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="pdp-section">
+        <div class="product-tags-row" style="margin-bottom:6px;">
+          ${p.isMall ? `<span class="mall-pill">✓ Mall</span>` : ''}
+          ${(p.tags || []).map((t) => `<span class="tag-chip">${escapeHtml(t)}</span>`).join('')}
+        </div>
+        <h1 class="pdp-title">${escapeHtml(p.title)}</h1>
+        <div class="pdp-id-line">Product ID: <strong>${escapeHtml(p.id)}</strong></div>
+        <div class="pdp-price-big">
+          <span class="now">₹${p.price}</span>
+          ${p.mrp ? `<span class="mrp">₹${p.mrp}</span>` : ''}
+          ${p.discountPct ? `<span class="off">${p.discountPct}% off</span>` : ''}
+        </div>
+        <div class="pdp-offer-box">${escapeHtml(p.offerText || `₹${p.offerPrice || p.price} with 1 Special Offer`)} (Applied automatically in Cart)</div>
+        <div class="rating-row" style="margin-top:9px;">
+          <span class="rating-pill">${escapeHtml(p.rating || '4.2')} ★</span>
+          <span class="rating-count">${escapeHtml(p.ratingCount || '120')} Ratings &amp; Reviews</span>
+        </div>
+        <div class="pdp-delivery-pill">
+          🚚 Free Delivery to ${escapeHtml(state.location.city)} - ${escapeHtml(state.location.pin)} in ${escapeHtml(p.deliveryDays || state.settings.shippingWindow)}
+        </div>
+      </div>
+
+      <div class="pdp-section">
+        <div class="pdp-option-title">Select Size: <span style="color:var(--meesho-purple);">${escapeHtml(pdpSelectedSize)}</span></div>
+        <div class="size-chips">
+          ${(p.sizes || ['Free Size']).map((sz) => `
+            <button class="size-chip ${pdpSelectedSize === sz ? 'active' : ''}" data-size="${escapeHtml(sz)}">${escapeHtml(sz)}</button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="pdp-section">
+        <div class="pdp-option-title">Select Style / Variant: <span style="color:var(--meesho-purple);">${escapeHtml(pdpSelectedStyle)}</span></div>
+        <div class="style-chips">
+          ${(p.styles || ['Standard']).map((st) => `
+            <button class="style-chip ${pdpSelectedStyle === st ? 'active' : ''}" data-style="${escapeHtml(st)}">${escapeHtml(st)}</button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="pdp-section">
+        <div class="pdp-option-title">Product Details</div>
+        <dl class="pdp-spec-list">${specsHtml}</dl>
+      </div>
+    `;
+
+    $('pdpWishBtn').addEventListener('click', () => {
+      toggleWishlist(p.id);
+      renderPdpBody();
+    });
+
+    $('pdpBody').querySelectorAll('.size-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        pdpSelectedSize = btn.dataset.size;
+        renderPdpBody();
+      });
+    });
+
+    $('pdpBody').querySelectorAll('.style-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        pdpSelectedStyle = btn.dataset.style;
+        renderPdpBody();
+      });
+    });
+  }
+
+  function addToCart(product, size, style) {
+    const existing = state.cart.find(
+      (i) => i.productId === product.id && i.size === size && i.style === style
+    );
+    if (existing) {
+      existing.qty += 1;
+    } else {
+      state.cart.push({ productId: product.id, size, style, qty: 1 });
+    }
+    saveState();
+    updateBadges();
+    trackFbEvent('AddToCart', {
+      content_ids: [product.id],
+      content_name: product.title,
+      content_type: 'product',
+      value: product.offerPrice || product.price,
+      currency: 'INR'
+    });
+  }
+
+  // ================= CART & CHECKOUT =================
+  function openCartOverlay(startStep = 1) {
+    checkoutStep = startStep;
+    renderCartOverlay();
+    $('cartOverlay').classList.remove('hidden');
+    syncOverlayScrollLock();
+  }
+
+  function calcCartTotals() {
+    let selling = 0;
+    let offerTotal = 0;
+    state.cart.forEach((item) => {
+      const p = getProduct(item.productId);
+      if (!p) return;
+      selling += p.price * item.qty;
+      offerTotal += (p.offerPrice || p.price) * item.qty;
+    });
+    return {
+      selling,
+      offerTotal,
+      discount: Math.max(0, selling - offerTotal)
+    };
+  }
+
+  let draftCustomer = { name: 'Rahul Sharma', phone: '9876543210', addressLine: '' };
+
+  function renderCartOverlay() {
+    const body = $('cartBody');
+    const footer = $('cartFooter');
+    const stepPill = $('checkoutStepPill');
+
+    if (state.cart.length === 0 && checkoutStep !== 4) {
+      $('cartHeaderTitle').textContent = 'CART';
+      stepPill.classList.add('hidden');
+      footer.classList.add('hidden');
+      body.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-emoji">🛒</div>
+          <h3>Your cart is empty</h3>
+          <p>Add fashionable clothes, beauty or daily essentials to get started.</p>
+          <button class="btn-primary-sm" id="cartExploreBtn">Browse Products</button>
+        </div>
+      `;
+      $('cartExploreBtn').addEventListener('click', () => {
+        $('cartOverlay').classList.add('hidden');
+        syncOverlayScrollLock();
+      });
+      return;
+    }
+
+    stepPill.classList.remove('hidden');
+    const totals = calcCartTotals();
+
+    if (checkoutStep === 1) {
+      $('cartHeaderTitle').textContent = `CART (${getTotalCartQty()})`;
+      stepPill.textContent = 'Step 1 of 3';
+      footer.classList.remove('hidden');
+      $('cartFooterTotal').textContent = `₹${totals.offerTotal}`;
+      $('cartContinueBtn').textContent = 'Continue';
+
+      body.innerHTML = `
+        <div class="location-bar" style="margin-bottom:6px;">
+          <span>Delivering to <strong>${escapeHtml(state.location.city)} - ${escapeHtml(state.location.pin)}</strong></span>
+        </div>
+        ${state.cart.map((item, idx) => {
+          const p = getProduct(item.productId);
+          if (!p) return '';
+          return `
+            <div class="cart-item-card">
+              <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" />
+              <div class="cart-item-info">
+                <h4>${escapeHtml(p.title)}</h4>
+                <div class="cart-item-meta">Size: <strong>${escapeHtml(item.size)}</strong> &bull; Style: ${escapeHtml(item.style)}</div>
+                <div class="product-price-row">
+                  <span class="price-now" style="font-size:15px;">₹${p.offerPrice || p.price}</span>
+                  <span class="price-mrp">₹${p.price}</span>
+                  <span class="price-off">Special Offer</span>
+                </div>
+                <div class="qty-row">
+                  <div class="qty-box">
+                    <button data-qty-dec="${idx}">-</button>
+                    <span>${item.qty}</span>
+                    <button data-qty-inc="${idx}">+</button>
+                  </div>
+                  <button class="remove-link" data-remove="${idx}">REMOVE</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+        <div class="pdp-section">
+          <div class="pdp-option-title">Price Details (${getTotalCartQty()} Items)</div>
+          <dl class="pdp-spec-list">
+            <dt>Total Product Price</dt><dd>₹${totals.selling}</dd>
+            <dt>Special Offer Discount</dt><dd style="color:var(--meesho-green);">- ₹${totals.discount}</dd>
+            <dt>Delivery Charges</dt><dd style="color:var(--meesho-green);">FREE</dd>
+            <dt style="font-weight:700;color:var(--ink-primary);">Order Total</dt><dd style="font-weight:800;">₹${totals.offerTotal}</dd>
+          </dl>
+        </div>
+      `;
+
+      body.querySelectorAll('[data-qty-inc]').forEach((b) => {
+        b.addEventListener('click', () => {
+          state.cart[Number(b.dataset.qtyInc)].qty += 1;
+          saveState(); updateBadges(); renderCartOverlay();
+        });
+      });
+      body.querySelectorAll('[data-qty-dec]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const idx = Number(b.dataset.qtyDec);
+          if (state.cart[idx].qty > 1) state.cart[idx].qty -= 1;
+          else state.cart.splice(idx, 1);
+          saveState(); updateBadges(); renderCartOverlay();
+        });
+      });
+      body.querySelectorAll('[data-remove]').forEach((b) => {
+        b.addEventListener('click', () => {
+          state.cart.splice(Number(b.dataset.remove), 1);
+          saveState(); updateBadges(); renderCartOverlay();
+        });
+      });
+    } else if (checkoutStep === 2) {
+      $('cartHeaderTitle').textContent = 'DELIVERY ADDRESS';
+      stepPill.textContent = 'Step 2 of 3';
+      footer.classList.remove('hidden');
+      $('cartFooterTotal').textContent = `₹${totals.offerTotal}`;
+      $('cartContinueBtn').textContent = 'Save & Continue';
+
+      const defaultAddr = state.location.city === 'Nagaon'
+        ? 'Near Station Road, Haibargaon'
+        : `Main Market Road, ${state.location.city}`;
+
+      body.innerHTML = `
+        <div class="checkout-form">
+          <div class="form-field">
+            <label>Full Name</label>
+            <input type="text" id="addrName" value="${escapeHtml(draftCustomer.name)}" />
+          </div>
+          <div class="form-field">
+            <label>Mobile Number</label>
+            <input type="tel" id="addrPhone" value="${escapeHtml(draftCustomer.phone)}" />
+          </div>
+          <div class="form-field">
+            <label>House No., Building, Road / Area</label>
+            <textarea id="addrLine" rows="2">${escapeHtml(draftCustomer.addressLine || defaultAddr)}</textarea>
+          </div>
+          <div class="form-field">
+            <label>Pincode</label>
+            <input type="text" id="addrPin" value="${escapeHtml(state.location.pin)}" />
+          </div>
+          <div class="form-field">
+            <label>City &amp; State</label>
+            <input type="text" id="addrCity" value="${escapeHtml(state.location.city)}, ${escapeHtml(state.location.state)}" />
+          </div>
+        </div>
+      `;
+    } else if (checkoutStep === 3) {
+      $('cartHeaderTitle').textContent = 'PAYMENT METHOD';
+      stepPill.textContent = 'Step 3 of 3';
+      footer.classList.remove('hidden');
+      $('cartFooterTotal').textContent = `₹${totals.offerTotal}`;
+      $('cartContinueBtn').textContent = 'Place Order';
+
+      const methods = [
+        { id: 'cod', title: 'Cash on Delivery (COD)', sub: 'Pay in cash or UPI when delivered' },
+        { id: 'upi', title: 'UPI (GPay / PhonePe / Paytm)', sub: 'Instant ₹0 extra fee' },
+        { id: 'card', title: 'Debit / Credit Card', sub: 'Visa, Mastercard, RuPay' }
+      ];
+
+      body.innerHTML = `
+        <div class="checkout-form">
+          <div class="pdp-option-title">Select Payment Option</div>
+          ${methods.map((m) => `
+            <button class="pay-option ${selectedPayment === m.id ? 'active' : ''}" data-pay="${m.id}">
+              <div style="text-align:left;">
+                <div style="font-size:13.5px;font-weight:700;">${m.title}</div>
+                <div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${m.sub}</div>
+              </div>
+              <span style="font-weight:800;color:var(--meesho-purple);">${selectedPayment === m.id ? '●' : '○'}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+      body.querySelectorAll('.pay-option').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedPayment = btn.dataset.pay;
+          renderCartOverlay();
+        });
+      });
+    } else if (checkoutStep === 4) {
+      $('cartHeaderTitle').textContent = 'ORDER CONFIRMED';
+      stepPill.classList.add('hidden');
+      footer.classList.add('hidden');
+
+      const latest = state.orders[0];
+      body.innerHTML = `
+        <div class="empty-state" style="padding-top:44px;">
+          <div class="empty-emoji">🎉</div>
+          <h3 style="font-size:18px;color:var(--meesho-green);">Order Placed Successfully!</h3>
+          <p style="margin-top:8px;">Order ID: <strong>#${escapeHtml(latest.orderId)}</strong></p>
+          <p>Delivering to <strong>${escapeHtml(latest.deliveryTo)}</strong></p>
+          <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;">
+            <button class="btn-primary-sm" id="viewOrdersAfterPay">View My Orders</button>
+            <button class="size-chip" id="continueShopAfterPay">Continue Shopping</button>
+          </div>
+        </div>
+      `;
+      $('viewOrdersAfterPay').addEventListener('click', () => {
+        $('cartOverlay').classList.add('hidden');
+        syncOverlayScrollLock();
+        switchTab('orders');
+      });
+      $('continueShopAfterPay').addEventListener('click', () => {
+        $('cartOverlay').classList.add('hidden');
+        syncOverlayScrollLock();
+        switchTab('home');
+      });
+    }
+  }
+
+  function placeOrder() {
+    const payLabel = selectedPayment === 'cod' ? 'Cash on Delivery' : selectedPayment === 'upi' ? 'UPI' : 'Card';
+    const totals = calcCartTotals();
+    const newOrder = {
+      orderId: `OZ-${Math.floor(100000 + Math.random() * 900000)}`,
+      date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+      status: 'Order Confirmed',
+      customerName: draftCustomer.name,
+      customerPhone: draftCustomer.phone,
+      addressLine: draftCustomer.addressLine || `Main Road, ${state.location.city}`,
+      deliveryTo: `${state.location.city} - ${state.location.pin}`,
+      paymentMethod: payLabel,
+      items: state.cart.map((it) => {
+        const p = getProduct(it.productId);
+        return {
+          productId: it.productId,
+          title: p ? p.title : it.productId,
+          image: p ? p.image : '',
+          size: it.size,
+          style: it.style,
+          qty: it.qty,
+          pricePaid: (p ? (p.offerPrice || p.price) : 0) * it.qty
+        };
+      })
+    };
+    state.orders.unshift(newOrder);
+    state.cart = [];
+    saveState();
+    updateBadges();
+    trackFbEvent('Purchase', { value: totals.offerTotal, currency: 'INR' });
+    checkoutStep = 4;
+    renderCartOverlay();
+  }
+
+  // ================= WISHLIST OVERLAY =================
+  function renderWishlistOverlay() {
+    const body = $('wishlistBody');
+    const items = state.wishlist.map(getProduct).filter(Boolean);
+    if (!items.length) {
+      body.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-emoji">💜</div>
+          <h3>Your wishlist is empty</h3>
+          <p>Tap the heart icon on any product to save it here.</p>
+        </div>
+      `;
+      return;
+    }
+    body.innerHTML = `<div class="product-grid">${items.map(buildProductCardHtml).join('')}</div>`;
+    attachProductGridEvents(body);
+  }
+
+  // ================= LEGAL / POLICY PAGES (FB ADS COMPLIANCE) =================
+  function openPolicyPage(type) {
+    const s = state.settings;
+    const titles = {
+      about: `About ${s.storeName}`,
+      contact: 'Contact Us',
+      privacy: 'Privacy Policy',
+      refund: 'Return & Refund Policy',
+      shipping: 'Shipping & Delivery Policy',
+      terms: 'Terms & Conditions'
+    };
+    $('policyTitle').textContent = titles[type] || 'Store Policy';
+
+    const contentMap = {
+      about: `
+        <h3>Who We Are</h3>
+        <p><strong>${escapeHtml(s.storeName)}</strong> (${escapeHtml(s.domain)}) is an independent Indian online retail store offering curated ethnic wear, western tops, skincare essentials, jewellery, footwear, and mobile accessories at transparent, value-driven prices.</p>
+        <h3>Why Shop With Us</h3>
+        <ul>
+          <li>Clear pricing with no hidden checkout surprises</li>
+          <li>${escapeHtml(s.returnDays)} hassle-free return and exchange support</li>
+          <li>Cash on Delivery (COD) &amp; UPI available across serviceable Indian pincodes</li>
+          <li>Dedicated customer support at ${escapeHtml(s.supportEmail)}</li>
+        </ul>
+      `,
+      contact: `
+        <h3>Customer Support &amp; Business Details</h3>
+        <p>We are committed to resolving all order, sizing, return, and shipping queries promptly.</p>
+        <ul>
+          <li><strong>Business Name:</strong> ${escapeHtml(s.storeName)}</li>
+          <li><strong>Website:</strong> ${escapeHtml(s.domain)}</li>
+          <li><strong>Email:</strong> ${escapeHtml(s.supportEmail)}</li>
+          <li><strong>Phone / WhatsApp:</strong> ${escapeHtml(s.supportPhone)}</li>
+          <li><strong>Address:</strong> ${escapeHtml(s.businessAddress)}</li>
+          <li><strong>Working Hours:</strong> ${escapeHtml(s.businessHours)}</li>
+        </ul>
+      `,
+      privacy: `
+        <h3>Privacy Policy</h3>
+        <p>${escapeHtml(s.storeName)} respects your privacy and protects your personal information under applicable Indian data protection standards.</p>
+        <h3>Information We Collect</h3>
+        <ul>
+          <li>Order &amp; delivery details: Name, mobile number, shipping address, and pincode solely to fulfill your order.</li>
+          <li>Cookies &amp; Analytics: Standard browser storage and advertising measurement pixels (such as Meta Pixel, when enabled) to improve shopping experience and measure ad performance.</li>
+        </ul>
+        <h3>Data Protection</h3>
+        <p>We never sell, rent, or trade customer phone numbers or personal data to third parties. For deletion requests, email <strong>${escapeHtml(s.supportEmail)}</strong>.</p>
+      `,
+      refund: `
+        <h3>${escapeHtml(s.returnDays)} Easy Return &amp; Exchange Policy</h3>
+        <p>If you receive a damaged, defective, or wrong size/item, you can request a return or replacement within <strong>${escapeHtml(s.returnDays)}</strong> of delivery.</p>
+        <ul>
+          <li>Items must be unused, unwashed, with original tags and packaging intact.</li>
+          <li>Prepaid/UPI refunds are credited back within 5–7 business days after quality check.</li>
+          <li>COD order refunds are processed via UPI or bank transfer upon confirmation.</li>
+        </ul>
+        <p>Email <strong>${escapeHtml(s.supportEmail)}</strong> or call <strong>${escapeHtml(s.supportPhone)}</strong> with your Order ID.</p>
+      `,
+      shipping: `
+        <h3>Shipping &amp; Delivery Policy</h3>
+        <ul>
+          <li><strong>Dispatch Time:</strong> Orders are processed and dispatched within 24–48 business hours.</li>
+          <li><strong>Estimated Delivery:</strong> ${escapeHtml(s.shippingWindow)} across major cities and serviceable pincodes in India.</li>
+          <li><strong>Shipping Charges:</strong> Free standard shipping on eligible orders.</li>
+          <li><strong>Order Tracking:</strong> Live status updates are available anytime inside the <em>My Orders</em> tab.</li>
+        </ul>
+      `,
+      terms: `
+        <h3>Terms &amp; Conditions</h3>
+        <p>By placing an order on <strong>${escapeHtml(s.storeName)}</strong> (${escapeHtml(s.domain)}), you agree to provide accurate delivery and contact information.</p>
+        <ul>
+          <li>Product colors may vary slightly due to photographic lighting and mobile display calibration.</li>
+          <li>All listed prices are in Indian Rupees (INR) inclusive of applicable taxes.</li>
+          <li>Orders may be cancelled prior to dispatch by contacting support at ${escapeHtml(s.supportEmail)}.</li>
+        </ul>
+      `
+    };
+
+    $('policyBody').innerHTML = contentMap[type] || contentMap.about;
+    $('policyOverlay').classList.remove('hidden');
+    syncOverlayScrollLock();
+  }
+
+  // ================= ADMIN DASHBOARD (PRODUCT UPLOAD, EDIT, DELETE, ORDERS, FB ADS) =================
+  function openAdminDashboard(tabName) {
+    if (tabName) adminTab = tabName;
+    if (window.location.hash !== '#admin') {
+      history.replaceState(null, '', '#admin');
+    }
+    $('adminOverlay').classList.remove('hidden');
+    syncOverlayScrollLock();
+    renderAdminDashboard();
+  }
+
+  function closeAdminDashboard() {
+    $('adminOverlay').classList.add('hidden');
+    if (window.location.hash === '#admin') {
+      history.replaceState(null, '', '#');
+    }
+    syncOverlayScrollLock();
+    renderHomeProducts();
+    updateBadges();
+  }
+
+  function getComplianceChecks() {
+    const s = state.settings;
+    const restrictedWords = ['miracle', 'cure', '100% guarantee', 'weight loss', 'before and after', 'replica', 'first copy', 'meesho official'];
+    const flaggedProducts = state.products.filter((p) => {
+      const text = `${p.title} ${(p.tags || []).join(' ')}`.toLowerCase();
+      return restrictedWords.some((w) => text.includes(w));
+    });
+
+    return [
+      {
+        label: 'Business Name & Store Domain Configured',
+        ok: Boolean(s.storeName.trim() && s.domain.trim()),
+        detail: `${s.storeName} (${s.domain})`
+      },
+      {
+        label: 'Real Support Email & Phone Visible in Footer',
+        ok: Boolean(s.supportEmail.includes('@') && s.supportPhone.trim().length >= 8),
+        detail: `${s.supportEmail} / ${s.supportPhone}`
+      },
+      {
+        label: 'Physical Business Address Listed',
+        ok: Boolean(s.businessAddress.trim().length >= 10),
+        detail: s.businessAddress
+      },
+      {
+        label: 'Privacy, Terms, Return & Shipping Policies Linked',
+        ok: true,
+        detail: 'All 6 policy pages active on storefront footer'
+      },
+      {
+        label: 'Product Titles Clean (No Restricted Ad Claims)',
+        ok: flaggedProducts.length === 0,
+        detail: flaggedProducts.length === 0
+          ? `All ${state.products.length} products pass keyword check`
+          : `Flagged: ${flaggedProducts.map((x) => x.id).join(', ')}`
+      },
+      {
+        label: 'Meta / Facebook Pixel ID Connected',
+        ok: /^\d{10,20}$/.test((s.metaPixelId || '').trim()),
+        detail: s.metaPixelId ? `Pixel ID: ${s.metaPixelId}` : 'Add your 15-digit Meta Pixel ID below'
+      }
+    ];
+  }
+
+  function renderAdminDashboard() {
+    document.querySelectorAll('#adminTabsBar .admin-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.admintab === adminTab);
+    });
+
+    const body = $('adminBody');
+    if (adminTab === 'overview') {
+      renderAdminOverview(body);
+    } else if (adminTab === 'products') {
+      renderAdminProducts(body);
+    } else if (adminTab === 'orders') {
+      renderAdminOrders(body);
+    } else if (adminTab === 'fbads') {
+      renderAdminFbAds(body);
+    }
+  }
+
+  function renderAdminOverview(body) {
+    const totalRevenue = state.orders.reduce((sum, ord) => {
+      if (ord.status === 'Cancelled') return sum;
+      return sum + ord.items.reduce((s2, it) => s2 + (Number(it.pricePaid) || 0), 0);
+    }, 0);
+    const activeCount = state.products.filter((p) => !p.outOfStock).length;
+    const pendingOrders = state.orders.filter((o) => o.status !== 'Delivered' && o.status !== 'Cancelled').length;
+    const checks = getComplianceChecks();
+    const passCount = checks.filter((c) => c.ok).length;
+
+    body.innerHTML = `
+      <div class="admin-kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Revenue</div>
+          <div class="kpi-val">₹${totalRevenue.toLocaleString('en-IN')}</div>
+          <div class="kpi-sub">${state.orders.length} total orders</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Active Products</div>
+          <div class="kpi-val">${activeCount}</div>
+          <div class="kpi-sub">${state.products.length} total catalog</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Pending Dispatch</div>
+          <div class="kpi-val">${pendingOrders}</div>
+          <div class="kpi-sub">Needs tracking update</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">FB Ads Readiness</div>
+          <div class="kpi-val">${passCount}/${checks.length}</div>
+          <div class="kpi-sub">${passCount === checks.length ? 'Fully Ready' : 'Check Pixel/Info'}</div>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-card-title">
+          <span>Quick Actions</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button class="btn-primary-sm" id="ovUploadBtn">+ Upload New Product</button>
+          <button class="adm-btn adm-btn-edit" id="ovManageProdBtn">Manage Products (${state.products.length})</button>
+          <button class="adm-btn adm-btn-green" id="ovOrdersBtn">Update Orders (${state.orders.length})</button>
+          <button class="adm-btn" id="ovFbBtn">FB Ads &amp; Pixel Setup</button>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-card-title">
+          <span>Recent Orders</span>
+          <button class="adm-btn" id="ovViewAllOrders">View All</button>
+        </div>
+        ${state.orders.slice(0, 4).map((o) => `
+          <div class="compliance-row">
+            <div>
+              <strong>#${escapeHtml(o.orderId)}</strong> &bull; ${escapeHtml(o.customerName || 'Shopper')}
+              <div style="font-size:11px;color:var(--ink-muted);">${escapeHtml(o.deliveryTo)} &bull; ${escapeHtml(o.paymentMethod)}</div>
+            </div>
+            <span class="badge-pass">${escapeHtml(o.status)}</span>
+          </div>
+        `).join('') || '<p style="font-size:12.5px;color:var(--ink-muted);">No orders yet.</p>'}
+      </div>
+    `;
+
+    $('ovUploadBtn').addEventListener('click', () => {
+      adminTab = 'products';
+      editingProductId = 'NEW';
+      uploadedImageDataUrl = '';
+      renderAdminDashboard();
+    });
+    $('ovManageProdBtn').addEventListener('click', () => { adminTab = 'products'; renderAdminDashboard(); });
+    $('ovOrdersBtn').addEventListener('click', () => { adminTab = 'orders'; renderAdminDashboard(); });
+    $('ovViewAllOrders').addEventListener('click', () => { adminTab = 'orders'; renderAdminDashboard(); });
+    $('ovFbBtn').addEventListener('click', () => { adminTab = 'fbads'; renderAdminDashboard(); });
+  }
+
+  function renderAdminProducts(body) {
+    const filtered = state.products.filter((p) => {
+      const q = adminProductSearch.trim().toLowerCase();
+      const matchQ = !q || `${p.id} ${p.title} ${(p.tags || []).join(' ')}`.toLowerCase().includes(q);
+      const matchCat = adminProductCatFilter === 'all' || p.primaryCat === adminProductCatFilter || p.subCat === adminProductCatFilter;
+      return matchQ && matchCat;
+    });
+
+    let editorHtml = '';
+    if (editingProductId !== null) {
+      const isNew = editingProductId === 'NEW';
+      const p = isNew ? {
+        id: `M-${101 + state.products.length}`,
+        title: '',
+        image: 'assets/prod-dress.jpg',
+        primaryCat: 'for-you',
+        subCat: 'kurtis-kurtas',
+        tags: ['Trending', 'New'],
+        isAd: false,
+        isMall: false,
+        timerSeconds: 0,
+        price: 499,
+        mrp: 999,
+        offerPrice: 449,
+        rating: '4.4',
+        ratingCount: '240',
+        sizes: ['S', 'M', 'L', 'XL'],
+        styles: ['Classic', 'Premium'],
+        specs: { Fabric: 'Cotton Blend', Country: 'India' },
+        deliveryDays: '3-5 Days'
+      } : getProduct(editingProductId);
+
+      const previewSrc = uploadedImageDataUrl || (p ? p.image : 'assets/prod-dress.jpg');
+
+      editorHtml = `
+        <div class="admin-card" style="border:1.5px solid var(--meesho-purple);">
+          <div class="admin-card-title">
+            <span>${isNew ? 'Upload New Product' : `Edit Product (${escapeHtml(p.id)})`}</span>
+            <button class="adm-btn" id="cancelProdFormBtn">Cancel</button>
+          </div>
+          <form id="adminProductForm" class="admin-form-grid">
+            <div class="admin-span-2" style="display:flex;gap:12px;align-items:center;">
+              <img src="${escapeHtml(previewSrc)}" id="admImgPreview" class="img-preview-box" alt="Preview" />
+              <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+                <label style="font-size:12px;font-weight:700;">Upload Product Photo (from Phone / PC)</label>
+                <input type="file" id="admFileInput" accept="image/*" class="admin-input" style="padding:6px;" />
+                <input type="text" id="admImgUrl" class="admin-input" value="${escapeHtml(p.image)}" placeholder="Or paste image URL / assets/..." />
+              </div>
+            </div>
+
+            <div class="admin-span-2">
+              <label style="font-size:12px;font-weight:600;">Product Title *</label>
+              <input type="text" id="admTitle" class="admin-input" required value="${escapeHtml(p.title)}" placeholder="e.g. Floral Cotton Straight Kurti Set" />
+            </div>
+
+            <div>
+              <label style="font-size:12px;font-weight:600;">Product ID</label>
+              <input type="text" id="admId" class="admin-input" required value="${escapeHtml(p.id)}" ${isNew ? '' : 'readonly'} />
+            </div>
+
+            <div>
+              <label style="font-size:12px;font-weight:600;">Tags (comma separated)</label>
+              <input type="text" id="admTags" class="admin-input" value="${escapeHtml((p.tags || []).join(', '))}" placeholder="Georgette, A-line" />
+            </div>
+
+            <div>
+              <label style="font-size:12px;font-weight:600;">Primary Category</label>
+              <select id="admPrimaryCat" class="admin-select">
+                ${DATA.primaryCategories.map((c) => `<option value="${c.id}" ${p.primaryCat === c.id ? 'selected' : ''}>${c.label}</option>`).join('')}
+              </select>
+            </div>
+
+            <div>
+              <label style="font-size:12px;font-weight:600;">Sub-Category</label>
+              <select id="admSubCat" class="admin-select">
+                ${DATA.subCategories.map((s) => `<option value="${s.id}" ${p.subCat === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
+              </select>
+            </div>
+
+            <div>
+              <label style="font-size:12px;font-weight:600;">Selling Price (₹) *</label>
+              <input type="number" id="admPrice" class="admin-input" required min="1" value="${p.price}" />
+            </div>
+
+            <div>
+              <label style="font-size:12px;font-weight:600;">MRP (₹) (Optional)</label>
+              <input type="number" id="admMrp" class="admin-input" value="${p.mrp || ''}" placeholder="e.g. 999" />
+            </div>
+
+            <div>
+              <label style="font-size:12px;font-weight:600;">Special Offer Price (₹)</label>
+              <input type="number" id="admOfferPrice" class="admin-input" value="${p.offerPrice || p.price}" />
+            </div>
+
+            <div>
+              <label style="font-size:12px;font-weight:600;">Delivery Estimate</label>
+              <input type="text" id="admDelivery" class="admin-input" value="${escapeHtml(p.deliveryDays || '3-5 Days')}" />
+            </div>
+
+            <div class="admin-span-2">
+              <label style="font-size:12px;font-weight:600;">Sizes (comma separated)</label>
+              <input type="text" id="admSizes" class="admin-input" value="${escapeHtml((p.sizes || []).join(', '))}" placeholder="S, M, L, XL, XXL" />
+            </div>
+
+            <div class="admin-span-2">
+              <label style="font-size:12px;font-weight:600;">Styles / Colors (comma separated)</label>
+              <input type="text" id="admStyles" class="admin-input" value="${escapeHtml((p.styles || []).join(', '))}" placeholder="Royal Blue, Maroon, Black" />
+            </div>
+
+            <div>
+              <label style="font-size:12px;font-weight:600;">Fabric / Material</label>
+              <input type="text" id="admFabric" class="admin-input" value="${escapeHtml((p.specs && (p.specs.Fabric || p.specs.Material || p.specs.Brand)) || 'Premium Quality')}" />
+            </div>
+
+            <div style="display:flex;align-items:center;gap:14px;padding-top:16px;">
+              <label style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:5px;">
+                <input type="checkbox" id="admIsMall" ${p.isMall ? 'checked' : ''} /> ✓ Mall + Timer
+              </label>
+              <label style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:5px;">
+                <input type="checkbox" id="admIsAd" ${p.isAd ? 'checked' : ''} /> Ad Badge
+              </label>
+            </div>
+
+            <div class="admin-span-2" style="display:flex;gap:10px;margin-top:4px;">
+              <button type="submit" class="pdp-btn-solid">${isNew ? 'Publish Product to Store' : 'Save Changes'}</button>
+            </div>
+          </form>
+        </div>
+      `;
+    }
+
+    body.innerHTML = `
+      ${editorHtml}
+      <div class="admin-card">
+        <div class="admin-card-title">
+          <span>Store Products (${filtered.length})</span>
+          <button class="btn-primary-sm" id="prodAddNewBtn">+ Upload Product</button>
+        </div>
+        <div class="admin-toolbar">
+          <input type="search" id="admSearchInput" class="admin-input" style="flex:1;min-width:160px;" value="${escapeHtml(adminProductSearch)}" placeholder="Search by title, ID or tag..." />
+          <select id="admCatFilter" class="admin-select" style="width:auto;min-width:130px;">
+            <option value="all">All Categories</option>
+            ${DATA.primaryCategories.map((c) => `<option value="${c.id}" ${adminProductCatFilter === c.id ? 'selected' : ''}>${c.label}</option>`).join('')}
+            ${DATA.subCategories.map((s) => `<option value="${s.id}" ${adminProductCatFilter === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
+          </select>
+        </div>
+
+        ${filtered.map((p) => `
+          <div class="admin-prod-row">
+            <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" />
+            <div class="admin-prod-meta">
+              <h4>${escapeHtml(p.title)}</h4>
+              <div class="admin-prod-sub">
+                ID: <strong>${escapeHtml(p.id)}</strong> &bull;
+                Price: <strong>₹${p.price}</strong> ${p.mrp ? `(MRP ₹${p.mrp})` : ''} &bull;
+                Sizes: ${escapeHtml((p.sizes || []).join('/'))}
+                ${p.outOfStock ? ' &bull; <strong style="color:#C62828;">OUT OF STOCK</strong>' : ''}
+              </div>
+              <div class="admin-prod-actions">
+                <button class="adm-btn adm-btn-edit" data-edit-pid="${escapeHtml(p.id)}">✏️ Edit</button>
+                <button class="adm-btn" data-dup-pid="${escapeHtml(p.id)}">📄 Duplicate</button>
+                <button class="adm-btn" data-stock-pid="${escapeHtml(p.id)}">${p.outOfStock ? '✅ Mark In Stock' : '⏸ Out of Stock'}</button>
+                <button class="adm-btn adm-btn-del" data-del-pid="${escapeHtml(p.id)}">🗑️ Delete</button>
+              </div>
+            </div>
+          </div>
+        `).join('') || '<p style="font-size:12.5px;color:var(--ink-muted);padding:12px 0;">No products match your filter.</p>'}
+      </div>
+    `;
+
+    $('prodAddNewBtn').addEventListener('click', () => {
+      editingProductId = 'NEW';
+      uploadedImageDataUrl = '';
+      renderAdminDashboard();
+    });
+
+    $('admSearchInput').addEventListener('input', (e) => {
+      adminProductSearch = e.target.value;
+      renderAdminProducts(body);
+    });
+    $('admCatFilter').addEventListener('change', (e) => {
+      adminProductCatFilter = e.target.value;
+      renderAdminProducts(body);
+    });
+
+    if (editingProductId !== null) {
+      $('cancelProdFormBtn').addEventListener('click', () => {
+        editingProductId = null;
+        uploadedImageDataUrl = '';
+        renderAdminDashboard();
+      });
+
+      $('admImgUrl').addEventListener('input', (e) => {
+        uploadedImageDataUrl = '';
+        if (e.target.value.trim()) $('admImgPreview').src = e.target.value.trim();
+      });
+
+      $('admFileInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxW = 540;
+            const scale = Math.min(1, maxW / img.width);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            uploadedImageDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+            $('admImgPreview').src = uploadedImageDataUrl;
+            $('admImgUrl').value = 'Uploaded Local Image';
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      $('adminProductForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const isNew = editingProductId === 'NEW';
+        const id = $('admId').value.trim() || `M-${Date.now().toString().slice(-4)}`;
+        const price = Math.max(1, Number($('admPrice').value) || 1);
+        const mrpRaw = Number($('admMrp').value);
+        const mrp = mrpRaw > price ? mrpRaw : null;
+        const discountPct = mrp ? Math.round(((mrp - price) / mrp) * 100) : null;
+        const offerPrice = Number($('admOfferPrice').value) || price;
+        const isMall = $('admIsMall').checked;
+        const existing = isNew ? null : getProduct(editingProductId);
+
+        const prodObj = {
+          id,
+          title: $('admTitle').value.trim(),
+          image: uploadedImageDataUrl || ($('admImgUrl').value.trim() !== 'Uploaded Local Image' ? $('admImgUrl').value.trim() : existing?.image) || 'assets/prod-dress.jpg',
+          primaryCat: $('admPrimaryCat').value,
+          subCat: $('admSubCat').value,
+          tags: $('admTags').value.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 3),
+          isAd: $('admIsAd').checked,
+          isMall,
+          timerSeconds: isMall ? (existing?.timerSeconds || 28800) : 0,
+          price,
+          mrp,
+          discountPct,
+          offerPrice,
+          offerText: `₹${offerPrice} with 1 Special Offer`,
+          rating: existing?.rating || '4.4',
+          ratingCount: existing?.ratingCount || '340',
+          sizes: $('admSizes').value.split(',').map((s) => s.trim()).filter(Boolean),
+          styles: $('admStyles').value.split(',').map((s) => s.trim()).filter(Boolean),
+          specs: {
+            ...(existing?.specs || {}),
+            Material: $('admFabric').value.trim() || 'Premium Quality',
+            Country: 'India'
+          },
+          deliveryDays: $('admDelivery').value.trim() || '3-5 Days',
+          videoDuration: existing?.videoDuration || '0:25',
+          outOfStock: existing?.outOfStock || false
+        };
+
+        if (isNew) {
+          state.products.unshift(prodObj);
+          showToast(`Product ${prodObj.id} uploaded!`);
+        } else {
+          const idx = state.products.findIndex((x) => x.id === editingProductId);
+          if (idx !== -1) state.products[idx] = prodObj;
+          showToast(`Product ${prodObj.id} updated!`);
+        }
+
+        syncTimersFromProducts();
+        saveState();
+        renderHomeProducts();
+        editingProductId = null;
+        uploadedImageDataUrl = '';
+        renderAdminDashboard();
+      });
+    }
+
+    body.querySelectorAll('[data-edit-pid]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        editingProductId = btn.dataset.editPid;
+        uploadedImageDataUrl = '';
+        renderAdminDashboard();
+        body.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
+    body.querySelectorAll('[data-dup-pid]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const orig = getProduct(btn.dataset.dupPid);
+        if (!orig) return;
+        const copy = clone(orig);
+        copy.id = `${orig.id}-C${Math.floor(10 + Math.random() * 89)}`;
+        copy.title = `${orig.title} (Copy)`;
+        state.products.unshift(copy);
+        saveState();
+        renderHomeProducts();
+        renderAdminDashboard();
+        showToast(`Duplicated as ${copy.id}`);
+      });
+    });
+
+    body.querySelectorAll('[data-stock-pid]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const prod = getProduct(btn.dataset.stockPid);
+        if (!prod) return;
+        prod.outOfStock = !prod.outOfStock;
+        saveState();
+        renderHomeProducts();
+        renderAdminDashboard();
+        showToast(prod.outOfStock ? 'Marked Out of Stock' : 'Marked In Stock');
+      });
+    });
+
+    body.querySelectorAll('[data-del-pid]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pid = btn.dataset.delPid;
+        state.products = state.products.filter((x) => x.id !== pid);
+        state.cart = state.cart.filter((c) => c.productId !== pid);
+        state.wishlist = state.wishlist.filter((w) => w !== pid);
+        saveState();
+        updateBadges();
+        renderHomeProducts();
+        renderAdminDashboard();
+        showToast(`Deleted product ${pid}`);
+      });
+    });
+  }
+
+  function renderAdminOrders(body) {
+    const statuses = ['Order Confirmed', 'Packed', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled'];
+    body.innerHTML = `
+      <div class="admin-card">
+        <div class="admin-card-title">
+          <span>Customer Orders (${state.orders.length})</span>
+        </div>
+        ${state.orders.map((ord, idx) => `
+          <div style="border:1px solid var(--border-light);border-radius:9px;padding:11px;margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <div>
+                <strong>#${escapeHtml(ord.orderId)}</strong> &bull; ${escapeHtml(ord.date)}
+                <div style="font-size:12px;color:var(--ink-secondary);margin-top:2px;">
+                  ${escapeHtml(ord.customerName || 'Customer')} (${escapeHtml(ord.customerPhone || 'N/A')}) &bull; ${escapeHtml(ord.paymentMethod)}
+                </div>
+                <div style="font-size:11.5px;color:var(--ink-muted);">
+                  ${escapeHtml(ord.addressLine || '')}, ${escapeHtml(ord.deliveryTo)}
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <select class="admin-select" data-ord-status="${idx}" style="width:auto;padding:5px 8px;font-size:12px;font-weight:700;">
+                  ${statuses.map((st) => `<option value="${st}" ${ord.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+                </select>
+                <button class="adm-btn adm-btn-del" data-ord-del="${idx}">✕</button>
+              </div>
+            </div>
+            ${ord.items.map((it) => `
+              <div style="font-size:12px;background:#F8F8FC;padding:6px 8px;border-radius:6px;margin-top:4px;">
+                <strong>${escapeHtml(it.productId)}</strong> &bull; Size: ${escapeHtml(it.size)} &bull; Style: ${escapeHtml(it.style)} &bull; Qty: ${it.qty} &bull; <strong>₹${it.pricePaid}</strong>
+              </div>
+            `).join('')}
+          </div>
+        `).join('') || '<p style="font-size:12.5px;color:var(--ink-muted);">No orders placed yet.</p>'}
+      </div>
+    `;
+
+    body.querySelectorAll('[data-ord-status]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const idx = Number(sel.dataset.ordStatus);
+        state.orders[idx].status = sel.value;
+        saveState();
+        showToast(`Order #${state.orders[idx].orderId} -> ${sel.value}`);
+      });
+    });
+
+    body.querySelectorAll('[data-ord-del]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.orders.splice(Number(btn.dataset.ordDel), 1);
+        saveState();
+        renderAdminDashboard();
+        showToast('Order deleted');
+      });
+    });
+  }
+
+  function renderAdminFbAds(body) {
+    const s = state.settings;
+    const checks = getComplianceChecks();
+
+    body.innerHTML = `
+      <div class="admin-card">
+        <div class="admin-card-title">
+          <span>Facebook / Meta Ads Anti-Rejection Checklist</span>
+        </div>
+        ${checks.map((c) => `
+          <div class="compliance-row">
+            <div>
+              <strong>${escapeHtml(c.label)}</strong>
+              <div style="font-size:11.5px;color:var(--ink-muted);">${escapeHtml(c.detail)}</div>
+            </div>
+            <span class="${c.ok ? 'badge-pass' : 'badge-warn'}">${c.ok ? '✓ PASS' : 'ACTION NEEDED'}</span>
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-card-title"><span>Meta Pixel &amp; Business Transparency Settings</span></div>
+        <form id="adminSettingsForm" class="admin-form-grid">
+          <div>
+            <label style="font-size:12px;font-weight:600;">Meta (Facebook) Pixel ID</label>
+            <input type="text" id="setPixelId" class="admin-input" value="${escapeHtml(s.metaPixelId)}" placeholder="e.g. 123456789012345" />
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:600;">Store Name</label>
+            <input type="text" id="setStoreName" class="admin-input" required value="${escapeHtml(s.storeName)}" />
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:600;">Domain Name</label>
+            <input type="text" id="setDomain" class="admin-input" required value="${escapeHtml(s.domain)}" />
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:600;">Support Email (for FB Review)</label>
+            <input type="email" id="setEmail" class="admin-input" required value="${escapeHtml(s.supportEmail)}" />
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:600;">Support Phone / WhatsApp</label>
+            <input type="text" id="setPhone" class="admin-input" required value="${escapeHtml(s.supportPhone)}" />
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:600;">Return Policy Window</label>
+            <input type="text" id="setReturnDays" class="admin-input" value="${escapeHtml(s.returnDays)}" />
+          </div>
+          <div class="admin-span-2">
+            <label style="font-size:12px;font-weight:600;">Physical Business Address (Required by Meta Commerce)</label>
+            <input type="text" id="setAddress" class="admin-input" required value="${escapeHtml(s.businessAddress)}" />
+          </div>
+          <div class="admin-span-2">
+            <button type="submit" class="pdp-btn-solid" style="width:100%;">Save Store &amp; Pixel Settings</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-card-title"><span>Store Backup &amp; Reset</span></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button class="adm-btn adm-btn-green" id="exportStoreBtn">⬇ Export Store Backup (JSON)</button>
+          <button class="adm-btn adm-btn-del" id="resetDemoBtn">↺ Reset Store to Default Demo</button>
+        </div>
+      </div>
+    `;
+
+    $('adminSettingsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.settings = {
+        ...state.settings,
+        metaPixelId: $('setPixelId').value.trim(),
+        storeName: $('setStoreName').value.trim() || 'Offer Zonee',
+        domain: $('setDomain').value.trim() || 'offer-zonee.shop',
+        supportEmail: $('setEmail').value.trim(),
+        supportPhone: $('setPhone').value.trim(),
+        returnDays: $('setReturnDays').value.trim() || '7 Days',
+        businessAddress: $('setAddress').value.trim()
+      };
+      saveState();
+      updateBadges();
+      initMetaPixel();
+      renderAdminDashboard();
+      showToast('Settings & Pixel saved!');
+    });
+
+    $('exportStoreBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify({ products: state.products, orders: state.orders, settings: state.settings }, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'offer-zonee-backup.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup downloaded!');
+    });
+
+    $('resetDemoBtn').addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_KEY);
+      state = loadState();
+      syncTimersFromProducts();
+      saveState();
+      updateBadges();
+      renderHomeProducts();
+      renderAdminDashboard();
+      showToast('Reset to default catalog & Nagaon - 782123');
+    });
+  }
+
+  // ================= BOTTOM SHEETS (Location, Refer, Voice, Camera, Profile) =================
+  function openSheet(title, htmlContent) {
+    $('sheetTitle').textContent = title;
+    $('sheetContent').innerHTML = htmlContent;
+    $('sheetBackdrop').classList.remove('hidden');
+  }
+
+  function closeSheet() {
+    $('sheetBackdrop').classList.add('hidden');
+  }
+
+  function openLocationSheet() {
+    openSheet('Select Delivery Location', `
+      <p style="font-size:12.5px;color:var(--ink-secondary);margin-bottom:10px;">
+        Enter your pincode or pick a city for accurate delivery speed &amp; offers.
+      </p>
+      <div style="display:flex;gap:8px;margin-bottom:14px;">
+        <input id="customPinInput" type="text" maxlength="6" placeholder="Enter 6-digit Pincode (e.g. 782123)"
+          style="flex:1;padding:9px 12px;border:1.3px solid #CFCFD9;border-radius:8px;font-size:13px;" />
+        <button class="btn-primary-sm" id="applyPinBtn">Apply</button>
+      </div>
+      <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:8px;">POPULAR CITIES</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        ${DATA.locations.map((loc) => `
+          <button class="pay-option ${state.location.pin === loc.pin ? 'active' : ''}" data-city="${loc.city}" data-pin="${loc.pin}" data-state="${loc.state}" style="margin:0;padding:9px 11px;">
+            <span style="font-size:12.5px;font-weight:600;">${loc.city} - ${loc.pin}</span>
+          </button>
+        `).join('')}
+      </div>
+    `);
+
+    $('applyPinBtn').addEventListener('click', () => {
+      const pin = $('customPinInput').value.trim();
+      if (!/^\d{6}$/.test(pin)) {
+        showToast('Enter a valid 6-digit pincode');
+        return;
+      }
+      state.location = { city: 'Pincode', pin, state: 'India' };
+      saveState();
+      updateBadges();
+      closeSheet();
+      showToast(`Delivering to ${pin}`);
+    });
+
+    $('sheetContent').querySelectorAll('[data-pin]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.location = {
+          city: btn.dataset.city,
+          pin: btn.dataset.pin,
+          state: btn.dataset.state
+        };
+        saveState();
+        updateBadges();
+        closeSheet();
+        showToast(`Location updated to ${btn.dataset.city} - ${btn.dataset.pin}`);
+      });
+    });
+  }
+
+  function openReferSheet() {
+    openSheet('Refer and Earn ₹100', `
+      <div style="text-align:center;padding:8px 0;">
+        <img src="assets/gift-icon.png" alt="" style="width:48px;height:48px;margin-bottom:8px;" />
+        <h4 style="font-size:16px;font-weight:800;">Invite Friends &amp; Earn Rewards</h4>
+        <p style="font-size:12.5px;color:var(--ink-secondary);margin:6px 0 14px;">
+          Share your referral code with friends. You earn <strong>₹100 cashback</strong> on their first order!
+        </p>
+        <div style="background:#FCEEF8;border:1.5px dashed var(--meesho-purple);border-radius:10px;padding:11px;font-weight:800;color:var(--meesho-purple);letter-spacing:1px;margin-bottom:12px;">
+          OFFERZONEE100
+        </div>
+        <button class="pdp-btn-solid" id="copyReferBtn" style="width:100%;">Copy Referral Code</button>
+      </div>
+    `);
+    $('copyReferBtn').addEventListener('click', () => {
+      navigator.clipboard?.writeText('OFFERZONEE100').catch(() => {});
+      showToast('Referral code OFFERZONEE100 copied!');
+      closeSheet();
+    });
+  }
+
+  function openVoiceSearchSheet() {
+    openSheet('Voice Search Assistant', `
+      <div style="text-align:center;padding:12px 0;">
+        <div style="width:64px;height:64px;margin:0 auto 12px;border-radius:50%;background:linear-gradient(135deg,#FF3B9A,#9F2089);color:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;">
+          🎙️
+        </div>
+        <p style="font-size:13.5px;font-weight:600;margin-bottom:12px;">Tap a quick voice command to search:</p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">
+          <button class="size-chip" data-vq="Georgette">Georgette Dress</button>
+          <button class="size-chip" data-vq="Face Wash">Ghar Face Wash</button>
+          <button class="size-chip" data-vq="Kurti">Kurti Set</button>
+          <button class="size-chip" data-vq="Bangles">Gold Bangles</button>
+          <button class="size-chip" data-vq="Flats">White Flats</button>
+        </div>
+      </div>
+    `);
+    $('sheetContent').querySelectorAll('[data-vq]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        $('searchInput').value = btn.dataset.vq;
+        state.searchQuery = btn.dataset.vq;
+        $('searchClearBtn').classList.remove('hidden');
+        closeSheet();
+        switchTab('home');
+        renderHomeProducts();
+      });
+    });
+  }
+
+  function openCameraSearchSheet() {
+    openSheet('Search by Image', `
+      <p style="font-size:12.5px;color:var(--ink-secondary);margin-bottom:12px;">
+        Upload or pick a photo style to find matching products in ${escapeHtml(state.settings.storeName)}:
+      </p>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+        <button class="cat-detail-tile" data-camq="Georgette">
+          <img src="assets/prod-dress.jpg" alt="Dress" />
+          <span>Blue Dress</span>
+        </button>
+        <button class="cat-detail-tile" data-camq="Face Wash">
+          <img src="assets/prod-facewash.png" alt="Face Wash" />
+          <span>Face Wash</span>
+        </button>
+        <button class="cat-detail-tile" data-camq="Kurti">
+          <img src="assets/prod-kurti-dup.jpg" alt="Kurti" />
+          <span>Kurti Set</span>
+        </button>
+      </div>
+    `);
+    $('sheetContent').querySelectorAll('[data-camq]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        $('searchInput').value = btn.dataset.camq;
+        state.searchQuery = btn.dataset.camq;
+        $('searchClearBtn').classList.remove('hidden');
+        closeSheet();
+        switchTab('home');
+        renderHomeProducts();
+      });
+    });
+  }
+
+  function openProfileSheet() {
+    openSheet('My Account & Seller Tools', `
+      <div style="display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--border-light);">
+        <img src="assets/avatar.png" alt="Avatar" style="width:48px;height:48px;border-radius:50%;border:1.5px solid #D7ECFA;" />
+        <div>
+          <div style="font-size:15px;font-weight:700;">${escapeHtml(state.settings.storeName)} Shopper</div>
+          <div style="font-size:12px;color:var(--ink-muted);">${escapeHtml(state.location.city)} - ${escapeHtml(state.location.pin)}</div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;padding-top:12px;">
+        <button class="pay-option active" id="profAdminBtn"><span>⚙️ <strong>Seller Admin Dashboard</strong> (Upload/Edit/Orders)</span><span>›</span></button>
+        <button class="pay-option" id="profOrdersBtn"><span>📦 My Orders (${state.orders.length})</span><span>›</span></button>
+        <button class="pay-option" id="profWishlistBtn"><span>❤️ My Wishlist (${state.wishlist.length})</span><span>›</span></button>
+        <button class="pay-option" id="profReferBtn"><span>🎁 Refer and Earn ₹100</span><span>›</span></button>
+      </div>
+    `);
+    $('profAdminBtn').addEventListener('click', () => { closeSheet(); openAdminDashboard('overview'); });
+    $('profOrdersBtn').addEventListener('click', () => { closeSheet(); switchTab('orders'); });
+    $('profWishlistBtn').addEventListener('click', () => {
+      closeSheet();
+      renderWishlistOverlay();
+      $('wishlistOverlay').classList.remove('hidden');
+      syncOverlayScrollLock();
+    });
+    $('profReferBtn').addEventListener('click', () => openReferSheet());
+  }
+
+  // ================= EVENT BINDINGS =================
+  function bindEvents() {
+    $('profileBtn').addEventListener('click', openProfileSheet);
+    $('referBtn').addEventListener('click', openReferSheet);
+    $('locationBtn').addEventListener('click', openLocationSheet);
+
+    $('wishlistHeaderBtn').addEventListener('click', () => {
+      renderWishlistOverlay();
+      $('wishlistOverlay').classList.remove('hidden');
+      syncOverlayScrollLock();
+    });
+    $('wishlistBackBtn').addEventListener('click', () => {
+      $('wishlistOverlay').classList.add('hidden');
+      syncOverlayScrollLock();
+    });
+
+    $('cartHeaderBtn').addEventListener('click', () => openCartOverlay(1));
+    $('pdpCartBtn').addEventListener('click', () => {
+      $('pdpOverlay').classList.add('hidden');
+      openCartOverlay(1);
+    });
+
+    $('cartBackBtn').addEventListener('click', () => {
+      if (checkoutStep > 1 && checkoutStep < 4) {
+        checkoutStep -= 1;
+        renderCartOverlay();
+      } else {
+        $('cartOverlay').classList.add('hidden');
+        syncOverlayScrollLock();
+      }
+    });
+
+    $('cartContinueBtn').addEventListener('click', () => {
+      if (checkoutStep === 1) {
+        checkoutStep = 2;
+        trackFbEvent('InitiateCheckout', { value: calcCartTotals().offerTotal, currency: 'INR' });
+        renderCartOverlay();
+      } else if (checkoutStep === 2) {
+        draftCustomer = {
+          name: $('addrName')?.value.trim() || 'Shopper',
+          phone: $('addrPhone')?.value.trim() || '9876543210',
+          addressLine: $('addrLine')?.value.trim() || ''
+        };
+        const pin = $('addrPin')?.value.trim();
+        if (pin && /^\d{6}$/.test(pin)) {
+          const cityRaw = $('addrCity')?.value.split(',')[0]?.trim() || state.location.city;
+          state.location = { city: cityRaw, pin, state: state.location.state };
+          saveState();
+          updateBadges();
+        }
+        checkoutStep = 3;
+        renderCartOverlay();
+      } else if (checkoutStep === 3) {
+        placeOrder();
+      }
+    });
+
+    $('pdpBackBtn').addEventListener('click', () => {
+      $('pdpOverlay').classList.add('hidden');
+      syncOverlayScrollLock();
+    });
+    $('pdpShareBtn').addEventListener('click', () => showToast(`Shared ${currentPdp.id} link!`));
+
+    $('pdpAddToCartBtn').addEventListener('click', () => {
+      addToCart(currentPdp, pdpSelectedSize, pdpSelectedStyle);
+      showToast('Added to Cart!');
+    });
+
+    $('pdpBuyNowBtn').addEventListener('click', () => {
+      addToCart(currentPdp, pdpSelectedSize, pdpSelectedStyle);
+      $('pdpOverlay').classList.add('hidden');
+      openCartOverlay(1);
+    });
+
+    $('searchInput').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      $('searchClearBtn').classList.toggle('hidden', !state.searchQuery);
+      if (state.activeTab !== 'home') switchTab('home');
+      renderHomeProducts();
+    });
+
+    $('searchClearBtn').addEventListener('click', () => {
+      $('searchInput').value = '';
+      state.searchQuery = '';
+      $('searchClearBtn').classList.add('hidden');
+      renderHomeProducts();
+    });
+
+    function resetAllFilters() {
+      $('searchInput').value = '';
+      state.searchQuery = '';
+      state.activePrimary = 'for-you';
+      state.activeSub = 'face-wash';
+      state.subFilterActive = false;
+      $('searchClearBtn').classList.add('hidden');
+      saveState();
+      renderPrimaryCategories();
+      renderSubCategories();
+      renderHomeProducts();
+    }
+
+    $('resetFilterBtn').addEventListener('click', resetAllFilters);
+    $('emptyResetBtn').addEventListener('click', resetAllFilters);
+
+    $('voiceSearchBarBtn').addEventListener('click', openVoiceSearchSheet);
+    $('floatingMicBtn').addEventListener('click', openVoiceSearchSheet);
+    $('cameraSearchBtn').addEventListener('click', openCameraSearchSheet);
+
+    $('sheetCloseBtn').addEventListener('click', closeSheet);
+    $('sheetBackdrop').addEventListener('click', (e) => {
+      if (e.target === $('sheetBackdrop')) closeSheet();
+    });
+
+    document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Legal Footer & Policy Overlay
+    document.querySelectorAll('[data-policy]').forEach((btn) => {
+      btn.addEventListener('click', () => openPolicyPage(btn.dataset.policy));
+    });
+    $('policyBackBtn').addEventListener('click', () => {
+      $('policyOverlay').classList.add('hidden');
+      syncOverlayScrollLock();
+    });
+
+    // Admin Dashboard Triggers (Same URL via #admin, footer, or profile)
+    $('footerAdminBtn').addEventListener('click', () => openAdminDashboard('overview'));
+    $('adminBackBtn').addEventListener('click', closeAdminDashboard);
+    $('adminQuickUploadBtn').addEventListener('click', () => {
+      adminTab = 'products';
+      editingProductId = 'NEW';
+      uploadedImageDataUrl = '';
+      openAdminDashboard('products');
+    });
+
+    $('adminTabsBar').querySelectorAll('.admin-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        adminTab = btn.dataset.admintab;
+        editingProductId = null;
+        renderAdminDashboard();
+      });
+    });
+
+    window.addEventListener('hashchange', handleHashRoute);
+  }
+
+  function handleHashRoute() {
+    const h = window.location.hash.replace('#', '').toLowerCase();
+    if (h === 'admin') {
+      openAdminDashboard('overview');
+    } else if (['privacy', 'terms', 'refund', 'shipping', 'contact', 'about'].includes(h)) {
+      openPolicyPage(h);
+    }
+  }
+
+  // Live countdown ticker
+  setInterval(() => {
+    Object.keys(timers).forEach((pid) => {
+      if (timers[pid] > 0) timers[pid] -= 1;
+      document.querySelectorAll(`[data-timer-id="${pid}"]`).forEach((el) => {
+        el.textContent = `⏱ ${formatTimer(timers[pid])}`;
+      });
+    });
+  }, 1000);
+
+  // Boot app
+  initMetaPixel();
+  updateBadges();
+  renderPrimaryCategories();
+  renderSubCategories();
+  renderHomeProducts();
+  bindEvents();
+  handleHashRoute();
+})();
