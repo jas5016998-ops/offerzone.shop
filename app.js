@@ -45,6 +45,7 @@
   let currentPdp = null;
   let pdpSelectedSize = '';
   let pdpSelectedStyle = '';
+  let pdpActivePhotoIdx = 0;
   let checkoutStep = 1;
   let selectedPayment = 'cod';
   let activeCatSidebar = 'for-you';
@@ -54,7 +55,31 @@
   let adminProductSearch = '';
   let adminProductCatFilter = 'all';
   let editingProductId = null; // null = closed, 'NEW' = create, or product id
-  let uploadedImageDataUrl = '';
+  let editingProductImages = []; // 1 to 8 photos for current form
+  let editingAutoId = '';
+
+  function generateUniqueProductId() {
+    let maxNum = 100;
+    state.products.forEach((p) => {
+      const match = /^M-(\d+)$/i.exec(String(p.id || '').trim());
+      if (match) {
+        const n = parseInt(match[1], 10);
+        if (n > maxNum) maxNum = n;
+      }
+    });
+    let candidate = `M-${maxNum + 1}`;
+    while (state.products.some((p) => p.id === candidate)) {
+      maxNum += 1;
+      candidate = `M-${maxNum + 1}`;
+    }
+    return candidate;
+  }
+
+  function getProductImages(p) {
+    if (Array.isArray(p?.images) && p.images.length) return p.images.slice(0, 8);
+    if (p?.image) return [p.image];
+    return ['assets/prod-dress.jpg'];
+  }
 
   const timers = {};
   function syncTimersFromProducts() {
@@ -517,11 +542,12 @@
     });
   }
 
-  // ================= PRODUCT DETAIL OVERLAY (SIZE & STYLE) =================
+  // ================= PRODUCT DETAIL OVERLAY (SIZE, STYLE & 1-8 GALLERY) =================
   function openPdp(pid) {
     const p = getProduct(pid);
     if (!p) return;
     currentPdp = p;
+    pdpActivePhotoIdx = 0;
     pdpSelectedSize = (p.sizes && p.sizes[0]) || 'Free Size';
     pdpSelectedStyle = (p.styles && p.styles[0]) || 'Standard';
 
@@ -542,19 +568,32 @@
   function renderPdpBody() {
     const p = currentPdp;
     const wished = state.wishlist.includes(p.id);
+    const photos = getProductImages(p);
+    if (pdpActivePhotoIdx >= photos.length) pdpActivePhotoIdx = 0;
+    const mainPhoto = photos[pdpActivePhotoIdx];
     const specsHtml = Object.entries(p.specs || {})
       .map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`)
       .join('');
 
     $('pdpBody').innerHTML = `
       <div class="pdp-hero-img">
-        <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" />
+        <img src="${escapeHtml(mainPhoto)}" alt="${escapeHtml(p.title)}" />
+        ${photos.length > 1 ? `<span class="pdp-gallery-count">${pdpActivePhotoIdx + 1} / ${photos.length}</span>` : ''}
         <button class="wish-circle-btn ${wished ? 'wished' : ''}" id="pdpWishBtn" aria-label="Wishlist">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#353543" stroke-width="2">
             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
           </svg>
         </button>
       </div>
+      ${photos.length > 1 ? `
+        <div class="pdp-thumbs-row">
+          ${photos.map((src, idx) => `
+            <button class="pdp-thumb-btn ${idx === pdpActivePhotoIdx ? 'active' : ''}" data-pdp-photo="${idx}" aria-label="Photo ${idx + 1}">
+              <img src="${escapeHtml(src)}" alt="View ${idx + 1}" />
+            </button>
+          `).join('')}
+        </div>
+      ` : ''}
 
       <div class="pdp-section">
         <div class="product-tags-row" style="margin-bottom:6px;">
@@ -605,6 +644,13 @@
     $('pdpWishBtn').addEventListener('click', () => {
       toggleWishlist(p.id);
       renderPdpBody();
+    });
+
+    $('pdpBody').querySelectorAll('[data-pdp-photo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        pdpActivePhotoIdx = Number(btn.dataset.pdpPhoto);
+        renderPdpBody();
+      });
     });
 
     $('pdpBody').querySelectorAll('.size-chip').forEach((btn) => {
@@ -1144,14 +1190,49 @@
 
     $('ovUploadBtn').addEventListener('click', () => {
       adminTab = 'products';
-      editingProductId = 'NEW';
-      uploadedImageDataUrl = '';
+      startNewProductForm();
       renderAdminDashboard();
     });
     $('ovManageProdBtn').addEventListener('click', () => { adminTab = 'products'; renderAdminDashboard(); });
     $('ovOrdersBtn').addEventListener('click', () => { adminTab = 'orders'; renderAdminDashboard(); });
     $('ovViewAllOrders').addEventListener('click', () => { adminTab = 'orders'; renderAdminDashboard(); });
     $('ovFbBtn').addEventListener('click', () => { adminTab = 'fbads'; renderAdminDashboard(); });
+  }
+
+  function startNewProductForm() {
+    editingProductId = 'NEW';
+    editingAutoId = generateUniqueProductId();
+    editingProductImages = ['assets/prod-dress.jpg'];
+  }
+
+  function startEditProductForm(pid) {
+    const p = getProduct(pid);
+    if (!p) return;
+    editingProductId = pid;
+    editingAutoId = p.id;
+    editingProductImages = [...getProductImages(p)];
+  }
+
+  function compressImageFile(file) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 480;
+          const scale = Math.min(1, maxW / img.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.72));
+        };
+        img.onerror = () => resolve(null);
+        img.src = ev.target.result;
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    });
   }
 
   function renderAdminProducts(body) {
@@ -1166,9 +1247,10 @@
     if (editingProductId !== null) {
       const isNew = editingProductId === 'NEW';
       const p = isNew ? {
-        id: `M-${101 + state.products.length}`,
+        id: editingAutoId || generateUniqueProductId(),
         title: '',
-        image: 'assets/prod-dress.jpg',
+        image: editingProductImages[0] || 'assets/prod-dress.jpg',
+        images: editingProductImages,
         primaryCat: 'for-you',
         subCat: 'kurtis-kurtas',
         tags: ['Trending', 'New'],
@@ -1186,7 +1268,9 @@
         deliveryDays: '3-5 Days'
       } : getProduct(editingProductId);
 
-      const previewSrc = uploadedImageDataUrl || (p ? p.image : 'assets/prod-dress.jpg');
+      if (!editingProductImages.length) {
+        editingProductImages = [...getProductImages(p)];
+      }
 
       editorHtml = `
         <div class="admin-card" style="border:1.5px solid var(--meesho-purple);">
@@ -1195,12 +1279,29 @@
             <button class="adm-btn" id="cancelProdFormBtn">Cancel</button>
           </div>
           <form id="adminProductForm" class="admin-form-grid">
-            <div class="admin-span-2" style="display:flex;gap:12px;align-items:center;">
-              <img src="${escapeHtml(previewSrc)}" id="admImgPreview" class="img-preview-box" alt="Preview" />
-              <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
-                <label style="font-size:12px;font-weight:700;">Upload Product Photo (from Phone / PC)</label>
-                <input type="file" id="admFileInput" accept="image/*" class="admin-input" style="padding:6px;" />
-                <input type="text" id="admImgUrl" class="admin-input" value="${escapeHtml(p.image)}" placeholder="Or paste image URL / assets/..." />
+            <div class="admin-span-2">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+                <label style="font-size:12px;font-weight:700;">Product Photos (1 to 8 Photos Allowed)</label>
+                <span class="badge-pass" id="admPhotoCountBadge">${editingProductImages.length} / 8 Photos</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                <input type="file" id="admFileInput" accept="image/*" multiple class="admin-input" style="flex:1;min-width:190px;padding:6px;" ${editingProductImages.length >= 8 ? 'disabled' : ''} />
+              </div>
+              <div style="display:flex;gap:6px;">
+                <input type="text" id="admImgUrl" class="admin-input" placeholder="Or paste photo URL / assets/... and click + Add" />
+                <button type="button" class="adm-btn adm-btn-edit" id="admAddUrlBtn">+ Add</button>
+              </div>
+              <div class="adm-photo-grid" id="admPhotoGrid">
+                ${editingProductImages.map((src, idx) => `
+                  <div class="adm-photo-slot">
+                    <img src="${escapeHtml(src)}" alt="Photo ${idx + 1}" />
+                    ${idx === 0
+                      ? `<span class="adm-photo-cover-tag">Cover #1</span>`
+                      : `<button type="button" class="adm-photo-setcover-btn" data-set-cover="${idx}">Set Cover</button>`
+                    }
+                    <button type="button" class="adm-photo-del-btn" data-del-photo="${idx}" title="Remove photo">&times;</button>
+                  </div>
+                `).join('')}
               </div>
             </div>
 
@@ -1210,8 +1311,11 @@
             </div>
 
             <div>
-              <label style="font-size:12px;font-weight:600;">Product ID</label>
-              <input type="text" id="admId" class="admin-input" required value="${escapeHtml(p.id)}" ${isNew ? '' : 'readonly'} />
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:3px;">
+                <label style="font-size:12px;font-weight:600;">Product ID (Auto-Generated)</label>
+                ${isNew ? `<button type="button" id="admRegenIdBtn" style="font-size:11px;font-weight:700;color:var(--meesho-purple);">↻ New ID</button>` : ''}
+              </div>
+              <input type="text" id="admId" class="admin-input" readonly style="background:#F4F5FA;font-weight:700;color:var(--meesho-purple);" value="${escapeHtml(isNew ? editingAutoId : p.id)}" />
             </div>
 
             <div>
@@ -1309,6 +1413,7 @@
               <div class="admin-prod-sub">
                 ID: <strong>${escapeHtml(p.id)}</strong> &bull;
                 Price: <strong>₹${p.price}</strong> ${p.mrp ? `(MRP ₹${p.mrp})` : ''} &bull;
+                Photos: ${getProductImages(p).length}/8 &bull;
                 Sizes: ${escapeHtml((p.sizes || []).join('/'))}
                 ${p.outOfStock ? ' &bull; <strong style="color:#C62828;">OUT OF STOCK</strong>' : ''}
               </div>
@@ -1325,8 +1430,7 @@
     `;
 
     $('prodAddNewBtn').addEventListener('click', () => {
-      editingProductId = 'NEW';
-      uploadedImageDataUrl = '';
+      startNewProductForm();
       renderAdminDashboard();
     });
 
@@ -1342,41 +1446,107 @@
     if (editingProductId !== null) {
       $('cancelProdFormBtn').addEventListener('click', () => {
         editingProductId = null;
-        uploadedImageDataUrl = '';
+        editingProductImages = [];
         renderAdminDashboard();
       });
 
-      $('admImgUrl').addEventListener('input', (e) => {
-        uploadedImageDataUrl = '';
-        if (e.target.value.trim()) $('admImgPreview').src = e.target.value.trim();
+      $('admRegenIdBtn')?.addEventListener('click', () => {
+        editingAutoId = `OZ-${Math.floor(100000 + Math.random() * 900000)}`;
+        while (state.products.some((x) => x.id === editingAutoId)) {
+          editingAutoId = `OZ-${Math.floor(100000 + Math.random() * 900000)}`;
+        }
+        $('admId').value = editingAutoId;
       });
 
-      $('admFileInput').addEventListener('change', (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const img = new Image();
-          img.onload = () => {
-            const maxW = 540;
-            const scale = Math.min(1, maxW / img.width);
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.round(img.width * scale);
-            canvas.height = Math.round(img.height * scale);
-            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-            uploadedImageDataUrl = canvas.toDataURL('image/jpeg', 0.8);
-            $('admImgPreview').src = uploadedImageDataUrl;
-            $('admImgUrl').value = 'Uploaded Local Image';
-          };
-          img.src = ev.target.result;
-        };
-        reader.readAsDataURL(file);
+      function refreshPhotoSlots() {
+        const grid = $('admPhotoGrid');
+        const badge = $('admPhotoCountBadge');
+        const fileInp = $('admFileInput');
+        if (badge) badge.textContent = `${editingProductImages.length} / 8 Photos`;
+        if (fileInp) fileInp.disabled = editingProductImages.length >= 8;
+        if (!grid) return;
+
+        grid.innerHTML = editingProductImages.map((src, idx) => `
+          <div class="adm-photo-slot">
+            <img src="${escapeHtml(src)}" alt="Photo ${idx + 1}" />
+            ${idx === 0
+              ? `<span class="adm-photo-cover-tag">Cover #1</span>`
+              : `<button type="button" class="adm-photo-setcover-btn" data-set-cover="${idx}">Set Cover</button>`
+            }
+            <button type="button" class="adm-photo-del-btn" data-del-photo="${idx}" title="Remove photo">&times;</button>
+          </div>
+        `).join('');
+
+        grid.querySelectorAll('[data-del-photo]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (editingProductImages.length <= 1) {
+              showToast('Minimum 1 product photo is required');
+              return;
+            }
+            editingProductImages.splice(Number(btn.dataset.delPhoto), 1);
+            refreshPhotoSlots();
+          });
+        });
+
+        grid.querySelectorAll('[data-set-cover]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.setCover);
+            const [picked] = editingProductImages.splice(idx, 1);
+            editingProductImages.unshift(picked);
+            refreshPhotoSlots();
+            showToast('Updated Cover Photo #1');
+          });
+        });
+      }
+
+      refreshPhotoSlots();
+
+      $('admAddUrlBtn').addEventListener('click', () => {
+        const url = $('admImgUrl').value.trim();
+        if (!url) {
+          showToast('Enter an image URL first');
+          return;
+        }
+        if (editingProductImages.length >= 8) {
+          showToast('Maximum 8 photos allowed');
+          return;
+        }
+        editingProductImages.push(url);
+        $('admImgUrl').value = '';
+        refreshPhotoSlots();
+        showToast(`Photo added (${editingProductImages.length}/8)`);
+      });
+
+      $('admFileInput').addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []);
+        if (!files.length) return;
+        const remaining = 8 - editingProductImages.length;
+        if (remaining <= 0) {
+          showToast('Maximum 8 photos allowed');
+          e.target.value = '';
+          return;
+        }
+        if (files.length > remaining) {
+          showToast(`Only ${remaining} more photo(s) allowed (Max 8)`);
+        }
+        const toProcess = files.slice(0, remaining);
+        for (const f of toProcess) {
+          const dataUrl = await compressImageFile(f);
+          if (dataUrl) editingProductImages.push(dataUrl);
+        }
+        e.target.value = '';
+        refreshPhotoSlots();
+        showToast(`${editingProductImages.length}/8 photos ready`);
       });
 
       $('adminProductForm').addEventListener('submit', (e) => {
         e.preventDefault();
+        if (editingProductImages.length < 1 || editingProductImages.length > 8) {
+          showToast('Please keep 1 to 8 photos');
+          return;
+        }
         const isNew = editingProductId === 'NEW';
-        const id = $('admId').value.trim() || `M-${Date.now().toString().slice(-4)}`;
+        const id = isNew ? (editingAutoId || generateUniqueProductId()) : editingProductId;
         const price = Math.max(1, Number($('admPrice').value) || 1);
         const mrpRaw = Number($('admMrp').value);
         const mrp = mrpRaw > price ? mrpRaw : null;
@@ -1384,11 +1554,13 @@
         const offerPrice = Number($('admOfferPrice').value) || price;
         const isMall = $('admIsMall').checked;
         const existing = isNew ? null : getProduct(editingProductId);
+        const photos = editingProductImages.slice(0, 8);
 
         const prodObj = {
           id,
           title: $('admTitle').value.trim(),
-          image: uploadedImageDataUrl || ($('admImgUrl').value.trim() !== 'Uploaded Local Image' ? $('admImgUrl').value.trim() : existing?.image) || 'assets/prod-dress.jpg',
+          image: photos[0],
+          images: photos,
           primaryCat: $('admPrimaryCat').value,
           subCat: $('admSubCat').value,
           tags: $('admTags').value.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 3),
@@ -1416,26 +1588,25 @@
 
         if (isNew) {
           state.products.unshift(prodObj);
-          showToast(`Product ${prodObj.id} uploaded!`);
+          showToast(`Product ${prodObj.id} uploaded (${photos.length} photos)!`);
         } else {
           const idx = state.products.findIndex((x) => x.id === editingProductId);
           if (idx !== -1) state.products[idx] = prodObj;
-          showToast(`Product ${prodObj.id} updated!`);
+          showToast(`Product ${prodObj.id} updated (${photos.length} photos)!`);
         }
 
         syncTimersFromProducts();
         saveState();
         renderHomeProducts();
         editingProductId = null;
-        uploadedImageDataUrl = '';
+        editingProductImages = [];
         renderAdminDashboard();
       });
     }
 
     body.querySelectorAll('[data-edit-pid]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        editingProductId = btn.dataset.editPid;
-        uploadedImageDataUrl = '';
+        startEditProductForm(btn.dataset.editPid);
         renderAdminDashboard();
         body.scrollTo({ top: 0, behavior: 'smooth' });
       });
@@ -1446,7 +1617,7 @@
         const orig = getProduct(btn.dataset.dupPid);
         if (!orig) return;
         const copy = clone(orig);
-        copy.id = `${orig.id}-C${Math.floor(10 + Math.random() * 89)}`;
+        copy.id = generateUniqueProductId();
         copy.title = `${orig.title} (Copy)`;
         state.products.unshift(copy);
         saveState();
@@ -1941,8 +2112,7 @@
     $('adminBackBtn').addEventListener('click', closeAdminDashboard);
     $('adminQuickUploadBtn').addEventListener('click', () => {
       adminTab = 'products';
-      editingProductId = 'NEW';
-      uploadedImageDataUrl = '';
+      startNewProductForm();
       openAdminDashboard('products');
     });
 

@@ -1855,3 +1855,113 @@ input {
   object-fit: cover;
   background: #FAFAFD;
 }
+
+/* ================= MULTI-PHOTO UPLOAD (1-8) & PDP GALLERY ================= */
+.adm-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.adm-photo-slot {
+  position: relative;
+  aspect-ratio: 1 / 1.1;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1.5px solid #D5D5E2;
+  background: #FAFAFD;
+}
+
+.adm-photo-slot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.adm-photo-cover-tag {
+  position: absolute;
+  left: 3px;
+  bottom: 3px;
+  background: rgba(159, 32, 137, 0.9);
+  color: #FFFFFF;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.adm-photo-del-btn {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: rgba(20, 20, 30, 0.78);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.adm-photo-setcover-btn {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--ink-primary);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.pdp-gallery-count {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  background: rgba(25, 25, 35, 0.72);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.pdp-thumbs-row {
+  display: flex;
+  gap: 8px;
+  padding: 9px 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: #FFFFFF;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.pdp-thumbs-row::-webkit-scrollbar {
+  display: none;
+}
+
+.pdp-thumb-btn {
+  flex: 0 0 54px;
+  height: 60px;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1.5px solid #DCDCE8;
+  padding: 1px;
+}
+
+.pdp-thumb-btn.active {
+  border: 2px solid var(--meesho-purple);
+}
+
+.pdp-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 5px;
+}
