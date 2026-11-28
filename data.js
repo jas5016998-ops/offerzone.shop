@@ -9,7 +9,18 @@ window.APP_DATA = {
     metaPixelId: '',
     returnDays: '7 Days',
     shippingWindow: '3 - 5 Business Days',
-    codAvailable: true
+    codAvailable: true,
+    payment: {
+      upiId: 'offerzonee@ybl',
+      payeeName: 'Offer Zonee',
+      qrImage: '',
+      enablePhonePe: true,
+      showFastestBadge: true,
+      enablePaytm: true,
+      enableScanQr: true,
+      enableCod: true,
+      requireUtrOnUpi: false
+    }
   },
 
   primaryCategories: [

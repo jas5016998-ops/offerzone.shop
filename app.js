@@ -19,7 +19,14 @@
           searchQuery: '',
           location: parsed.location || { city: 'Nagaon', pin: '782123', state: 'Assam' },
           products: Array.isArray(parsed.products) && parsed.products.length ? parsed.products : clone(DATA.products),
-          settings: { ...clone(DATA.defaultSettings), ...(parsed.settings || {}) },
+          settings: {
+            ...clone(DATA.defaultSettings),
+            ...(parsed.settings || {}),
+            payment: {
+              ...clone(DATA.defaultSettings.payment),
+              ...((parsed.settings && parsed.settings.payment) || {})
+            }
+          },
           cart: Array.isArray(parsed.cart) ? parsed.cart : clone(DATA.defaultCart),
           wishlist: Array.isArray(parsed.wishlist) ? parsed.wishlist : [],
           orders: Array.isArray(parsed.orders) ? parsed.orders : clone(DATA.defaultOrders)
@@ -47,7 +54,9 @@
   let pdpSelectedStyle = '';
   let pdpActivePhotoIdx = 0;
   let checkoutStep = 1;
-  let selectedPayment = 'cod';
+  let selectedPayment = 'phonepe';
+  let upiAwaitingConfirm = false;
+  let draftUtr = '';
   let activeCatSidebar = 'for-you';
 
   // Admin dashboard UI state
@@ -845,37 +854,236 @@
         </div>
       `;
     } else if (checkoutStep === 3) {
-      $('cartHeaderTitle').textContent = 'PAYMENT METHOD';
-      stepPill.textContent = 'Step 3 of 3';
-      footer.classList.remove('hidden');
-      $('cartFooterTotal').textContent = `₹${totals.offerTotal}`;
-      $('cartContinueBtn').textContent = 'Place Order';
+      $('cartHeaderTitle').textContent = 'Payments';
+      stepPill.innerHTML = '<span class="pay-secure-pill">🔒 100% SECURE</span>';
+      footer.classList.add('hidden');
 
-      const methods = [
-        { id: 'cod', title: 'Cash on Delivery (COD)', sub: 'Pay in cash or UPI when delivered' },
-        { id: 'upi', title: 'UPI (GPay / PhonePe / Paytm)', sub: 'Instant ₹0 extra fee' },
-        { id: 'card', title: 'Debit / Credit Card', sub: 'Visa, Mastercard, RuPay' }
-      ];
+      const payCfg = state.settings.payment || DATA.defaultSettings.payment;
+      const firstCartProd = getProduct(state.cart[0]?.productId);
+      const upiId = (payCfg.upiId || 'offerzonee@ybl').trim();
+      const payeeName = (payCfg.payeeName || state.settings.storeName || 'Offer Zonee').trim();
+      const amount = totals.offerTotal;
+      const upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payeeName)}&am=${amount}&cu=INR&tn=${encodeURIComponent('Order at ' + payeeName)}`;
+      const qrSrc = payCfg.qrImage
+        ? payCfg.qrImage
+        : `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiUri)}`;
+
+      // Ensure selectedPayment points to an enabled option
+      const enabledList = [];
+      if (payCfg.enablePhonePe) enabledList.push('phonepe');
+      if (payCfg.enablePaytm) enabledList.push('paytm');
+      if (payCfg.enableScanQr) enabledList.push('scanqr');
+      if (payCfg.enableCod) enabledList.push('cod');
+      if (!enabledList.includes(selectedPayment) && enabledList.length) {
+        selectedPayment = enabledList[0];
+      }
 
       body.innerHTML = `
-        <div class="checkout-form">
-          <div class="pdp-option-title">Select Payment Option</div>
-          ${methods.map((m) => `
-            <button class="pay-option ${selectedPayment === m.id ? 'active' : ''}" data-pay="${m.id}">
-              <div style="text-align:left;">
-                <div style="font-size:13.5px;font-weight:700;">${m.title}</div>
-                <div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${m.sub}</div>
+        <div class="pay-page-wrap">
+          <!-- 3-Step Stepper -->
+          <div class="pay-stepper">
+            <div class="pay-step-node"><span class="pay-step-circle">✓</span><span>Address</span></div>
+            <div class="pay-step-line"></div>
+            <div class="pay-step-node"><span class="pay-step-circle">✓</span><span>Order Summary</span></div>
+            <div class="pay-step-line"></div>
+            <div class="pay-step-node current"><span class="pay-step-circle">3</span><span>Payment</span></div>
+          </div>
+
+          <!-- Order Summary Card -->
+          <div class="pay-amount-card">
+            ${firstCartProd ? `
+              <div class="pay-amount-top">
+                <img src="${escapeHtml(firstCartProd.image)}" alt="${escapeHtml(firstCartProd.title)}" />
+                <div style="flex:1;min-width:0;">
+                  <div style="font-size:13px;font-weight:700;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                    ${escapeHtml(firstCartProd.title)}${state.cart.length > 1 ? ` + ${state.cart.length - 1} more` : ''}
+                  </div>
+                  <div style="margin-top:3px;display:flex;align-items:baseline;gap:6px;">
+                    <span style="font-size:15.5px;font-weight:800;color:#2874F0;">₹${amount}</span>
+                    ${totals.discount > 0 ? `<span style="font-size:12px;color:#94A3B8;text-decoration:line-through;">₹${totals.selling}</span>` : ''}
+                  </div>
+                </div>
               </div>
-              <span style="font-weight:800;color:var(--meesho-purple);">${selectedPayment === m.id ? '●' : '○'}</span>
-            </button>
-          `).join('')}
+            ` : ''}
+            <div class="pay-amount-bottom">
+              <span style="color:#2874F0;font-size:13.5px;font-weight:700;">Total Amount</span>
+              <span style="color:#111827;font-size:16px;font-weight:800;">₹${amount}</span>
+            </div>
+          </div>
+
+          <!-- UPI Header -->
+          <div class="upi-section-head">
+            <span class="upi-box-badge">UPI</span>
+            <div>
+              <div style="font-size:15px;font-weight:800;color:#111827;">UPI</div>
+              <div style="font-size:11.5px;color:#64748B;">Pay by any UPI app</div>
+            </div>
+          </div>
+
+          <!-- UPI Options Card (PhonePe, Paytm, Scan QR Code) -->
+          <div class="upi-options-card">
+            ${payCfg.enablePhonePe ? `
+              <div class="upi-row ${selectedPayment === 'phonepe' ? 'selected' : ''}" data-pay="phonepe">
+                <div class="upi-row-top">
+                  <div class="upi-row-left">
+                    <span class="upi-radio"></span>
+                    <span class="upi-row-label">PhonePe</span>
+                    ${payCfg.showFastestBadge ? `<span class="upi-fastest-badge">Fastest</span>` : ''}
+                  </div>
+                  <img src="assets/pay-phonepe.png" alt="PhonePe" class="upi-brand-icon" />
+                </div>
+                ${selectedPayment === 'phonepe' ? `
+                  <button type="button" class="upi-yellow-btn" id="payPhonePeBtn">Pay ₹${amount}</button>
+                  ${upiAwaitingConfirm ? `
+                    <div class="upi-qr-panel">
+                      <div style="font-size:12px;font-weight:700;color:#111827;">UPI ID: <span style="color:#2874F0;">${escapeHtml(upiId)}</span></div>
+                      <input type="text" id="utrInput" class="admin-input" style="margin-top:8px;font-size:12.5px;" value="${escapeHtml(draftUtr)}" placeholder="${payCfg.requireUtrOnUpi ? 'Enter 12-digit UTR / Ref No. *' : 'UTR / Transaction ID (Optional)'}" />
+                      <button type="button" class="pdp-btn-solid" id="confirmUpiOrderBtn" style="width:100%;margin-top:8px;">I Have Paid ₹${amount} — Confirm Order</button>
+                    </div>
+                  ` : ''}
+                ` : ''}
+              </div>
+            ` : ''}
+
+            ${payCfg.enablePaytm ? `
+              <div class="upi-row ${selectedPayment === 'paytm' ? 'selected' : ''}" data-pay="paytm">
+                <div class="upi-row-top">
+                  <div class="upi-row-left">
+                    <span class="upi-radio"></span>
+                    <span class="upi-row-label">Paytm</span>
+                  </div>
+                  <img src="assets/pay-paytm.png" alt="Paytm" class="upi-brand-icon" />
+                </div>
+                ${selectedPayment === 'paytm' ? `
+                  <button type="button" class="upi-yellow-btn" id="payPaytmBtn">Pay ₹${amount}</button>
+                  ${upiAwaitingConfirm ? `
+                    <div class="upi-qr-panel">
+                      <div style="font-size:12px;font-weight:700;color:#111827;">UPI ID: <span style="color:#2874F0;">${escapeHtml(upiId)}</span></div>
+                      <input type="text" id="utrInput" class="admin-input" style="margin-top:8px;font-size:12.5px;" value="${escapeHtml(draftUtr)}" placeholder="${payCfg.requireUtrOnUpi ? 'Enter 12-digit UTR / Ref No. *' : 'UTR / Transaction ID (Optional)'}" />
+                      <button type="button" class="pdp-btn-solid" id="confirmUpiOrderBtn" style="width:100%;margin-top:8px;">I Have Paid ₹${amount} — Confirm Order</button>
+                    </div>
+                  ` : ''}
+                ` : ''}
+              </div>
+            ` : ''}
+
+            ${payCfg.enableScanQr ? `
+              <div class="upi-row ${selectedPayment === 'scanqr' ? 'selected' : ''}" data-pay="scanqr">
+                <div class="upi-row-top">
+                  <div class="upi-row-left">
+                    <span class="upi-radio"></span>
+                    <span class="upi-row-label">Scan QR Code</span>
+                  </div>
+                  <img src="assets/pay-scan.png" alt="Scan QR Code" class="upi-brand-icon" />
+                </div>
+                ${selectedPayment === 'scanqr' ? `
+                  <div class="upi-qr-panel">
+                    <div style="font-size:12.5px;font-weight:700;color:#111827;">Scan with PhonePe, Paytm, GPay or any UPI App</div>
+                    <img src="${escapeHtml(qrSrc)}" alt="UPI Payment QR Code" />
+                    <div style="font-size:11.5px;color:#475569;margin-bottom:6px;">
+                      Payee: <strong>${escapeHtml(payeeName)}</strong> &bull; UPI: <strong>${escapeHtml(upiId)}</strong>
+                      <button type="button" id="copyUpiIdBtn" style="margin-left:5px;color:#2874F0;font-weight:700;">Copy</button>
+                    </div>
+                    <input type="text" id="utrInput" class="admin-input" style="margin-top:4px;font-size:12.5px;" value="${escapeHtml(draftUtr)}" placeholder="${payCfg.requireUtrOnUpi ? 'Enter 12-digit UTR / Ref No. *' : 'UTR / Transaction ID (Optional)'}" />
+                    <button type="button" class="upi-yellow-btn" id="confirmQrOrderBtn" style="margin-top:8px;">Verify Payment &amp; Place Order (₹${amount})</button>
+                  </div>
+                ` : ''}
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- Cash on Delivery Card -->
+          <div class="pay-other-card">
+            ${payCfg.enableCod ? `
+              <div class="upi-row ${selectedPayment === 'cod' ? 'selected' : ''}" data-pay="cod">
+                <div class="upi-row-top">
+                  <div class="upi-row-left">
+                    <span class="upi-radio"></span>
+                    <span class="upi-row-label">Cash on Delivery (COD)</span>
+                  </div>
+                  <span style="font-size:11px;font-weight:700;color:#15803D;">Available</span>
+                </div>
+                ${selectedPayment === 'cod' ? `
+                  <button type="button" class="upi-yellow-btn" id="payCodBtn">Place Order (Cash on Delivery ₹${amount})</button>
+                ` : ''}
+              </div>
+            ` : `
+              <div class="upi-row" style="cursor:not-allowed;opacity:0.6;">
+                <div class="upi-row-top">
+                  <span style="font-size:14px;font-weight:600;color:#64748B;">Cash on Delivery</span>
+                  <span style="font-size:12px;color:#64748B;">Unavailable</span>
+                </div>
+              </div>
+            `}
+          </div>
+
+          <!-- Price Details -->
+          <div class="pay-price-details">
+            <div style="font-size:15px;font-weight:800;color:#111827;margin-bottom:8px;">Price Details</div>
+            <div class="pay-price-row"><span>Price (${getTotalCartQty()} item)</span><span>₹${totals.selling}</span></div>
+            <div class="pay-price-row"><span>Discount</span><span style="color:#15803D;font-weight:700;">- ₹${totals.discount}</span></div>
+            <div class="pay-price-row"><span>Delivery Charges</span><span style="color:#15803D;font-weight:700;">FREE</span></div>
+            <div class="pay-price-row" style="border-top:1px dashed #CBD5E1;margin-top:6px;padding-top:8px;font-size:15px;font-weight:800;color:#111827;">
+              <span>Amount Payable</span><span>₹${amount}</span>
+            </div>
+            ${totals.discount > 0 ? `<div style="font-size:12.5px;font-weight:700;color:#15803D;margin-top:6px;">You will save ₹${totals.discount} on this order</div>` : ''}
+          </div>
         </div>
       `;
-      body.querySelectorAll('.pay-option').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          selectedPayment = btn.dataset.pay;
-          renderCartOverlay();
+
+      body.querySelectorAll('.upi-row[data-pay]').forEach((row) => {
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('button, input')) return;
+          if (selectedPayment !== row.dataset.pay) {
+            selectedPayment = row.dataset.pay;
+            upiAwaitingConfirm = false;
+            renderCartOverlay();
+          }
         });
+      });
+
+      $('utrInput')?.addEventListener('input', (e) => {
+        draftUtr = e.target.value;
+      });
+
+      $('copyUpiIdBtn')?.addEventListener('click', () => {
+        navigator.clipboard?.writeText(upiId).catch(() => {});
+        showToast(`Copied UPI ID: ${upiId}`);
+      });
+
+      function triggerUpiApp(appScheme) {
+        upiAwaitingConfirm = true;
+        renderCartOverlay();
+        try {
+          const link = document.createElement('a');
+          link.href = appScheme === 'phonepe'
+            ? upiUri.replace('upi://pay', 'phonepe://pay')
+            : appScheme === 'paytm'
+              ? upiUri.replace('upi://pay', 'paytmmp://pay')
+              : upiUri;
+          link.click();
+        } catch (_) {}
+        showToast('Complete payment in app & confirm below');
+      }
+
+      $('payPhonePeBtn')?.addEventListener('click', () => triggerUpiApp('phonepe'));
+      $('payPaytmBtn')?.addEventListener('click', () => triggerUpiApp('paytm'));
+
+      function submitPaidOrder() {
+        const utr = ($('utrInput')?.value || '').trim();
+        if (payCfg.requireUtrOnUpi && utr.length < 6) {
+          showToast('Please enter valid UTR / Transaction ID');
+          return;
+        }
+        draftUtr = utr;
+        placeOrder();
+      }
+
+      $('confirmUpiOrderBtn')?.addEventListener('click', submitPaidOrder);
+      $('confirmQrOrderBtn')?.addEventListener('click', submitPaidOrder);
+      $('payCodBtn')?.addEventListener('click', () => {
+        draftUtr = '';
+        placeOrder();
       });
     } else if (checkoutStep === 4) {
       $('cartHeaderTitle').textContent = 'ORDER CONFIRMED';
@@ -909,7 +1117,14 @@
   }
 
   function placeOrder() {
-    const payLabel = selectedPayment === 'cod' ? 'Cash on Delivery' : selectedPayment === 'upi' ? 'UPI' : 'Card';
+    const payMap = {
+      phonepe: 'PhonePe UPI',
+      paytm: 'Paytm UPI',
+      scanqr: 'Scan QR UPI',
+      cod: 'Cash on Delivery'
+    };
+    const baseLabel = payMap[selectedPayment] || 'UPI';
+    const payLabel = draftUtr ? `${baseLabel} (UTR: ${draftUtr})` : baseLabel;
     const totals = calcCartTotals();
     const newOrder = {
       orderId: `OZ-${Math.floor(100000 + Math.random() * 900000)}`,
@@ -1120,6 +1335,8 @@
       renderAdminProducts(body);
     } else if (adminTab === 'orders') {
       renderAdminOrders(body);
+    } else if (adminTab === 'payments') {
+      renderAdminPayments(body);
     } else if (adminTab === 'fbads') {
       renderAdminFbAds(body);
     }
@@ -1706,6 +1923,115 @@
         renderAdminDashboard();
         showToast('Order deleted');
       });
+    });
+  }
+
+  function renderAdminPayments(body) {
+    const p = state.settings.payment || clone(DATA.defaultSettings.payment);
+    const previewQr = p.qrImage || `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(`upi://pay?pa=${p.upiId || 'offerzonee@ybl'}&pn=${p.payeeName || 'Offer Zonee'}&cu=INR`)}`;
+
+    body.innerHTML = `
+      <div class="admin-card">
+        <div class="admin-card-title">
+          <span>UPI, PhonePe, Paytm &amp; Scan QR Payment Settings</span>
+        </div>
+        <form id="adminPaymentForm" class="admin-form-grid">
+          <div>
+            <label style="font-size:12px;font-weight:600;">Merchant UPI ID *</label>
+            <input type="text" id="payUpiId" class="admin-input" required value="${escapeHtml(p.upiId || '')}" placeholder="e.g. yourname@ybl or 9876543210@paytm" />
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:600;">Merchant / Payee Name</label>
+            <input type="text" id="payPayeeName" class="admin-input" required value="${escapeHtml(p.payeeName || state.settings.storeName)}" placeholder="Offer Zonee" />
+          </div>
+
+          <div class="admin-span-2" style="display:flex;gap:12px;align-items:center;background:#F8FAFC;padding:10px;border-radius:10px;border:1px solid #E2E8F0;">
+            <img src="${escapeHtml(previewQr)}" id="payQrPreview" style="width:76px;height:76px;object-fit:contain;border-radius:8px;border:1px solid #CBD5E1;background:#FFFFFF;" alt="QR Preview" />
+            <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+              <label style="font-size:12px;font-weight:700;">Custom Scan &amp; Pay QR Image (Optional)</label>
+              <input type="file" id="payQrFile" accept="image/*" class="admin-input" style="padding:5px;" />
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span style="font-size:11px;color:var(--ink-muted);">${p.qrImage ? 'Using uploaded custom QR' : 'Auto-generating dynamic UPI QR from UPI ID'}</span>
+                ${p.qrImage ? `<button type="button" class="adm-btn adm-btn-del" id="clearCustomQrBtn">Reset to Auto QR</button>` : ''}
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-span-2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;padding-top:4px;">
+            <label class="pay-option" style="margin:0;padding:10px;justify-content:flex-start;gap:8px;">
+              <input type="checkbox" id="payEnPhonePe" ${p.enablePhonePe ? 'checked' : ''} />
+              <img src="assets/pay-phonepe.png" style="width:22px;height:22px;border-radius:4px;" alt="" />
+              <span style="font-size:12.5px;font-weight:700;">PhonePe</span>
+            </label>
+            <label class="pay-option" style="margin:0;padding:10px;justify-content:flex-start;gap:8px;">
+              <input type="checkbox" id="payEnPaytm" ${p.enablePaytm ? 'checked' : ''} />
+              <img src="assets/pay-paytm.png" style="width:22px;height:22px;border-radius:4px;" alt="" />
+              <span style="font-size:12.5px;font-weight:700;">Paytm</span>
+            </label>
+            <label class="pay-option" style="margin:0;padding:10px;justify-content:flex-start;gap:8px;">
+              <input type="checkbox" id="payEnScanQr" ${p.enableScanQr ? 'checked' : ''} />
+              <img src="assets/pay-scan.png" style="width:22px;height:22px;border-radius:4px;" alt="" />
+              <span style="font-size:12.5px;font-weight:700;">Scan QR Code</span>
+            </label>
+            <label class="pay-option" style="margin:0;padding:10px;justify-content:flex-start;gap:8px;">
+              <input type="checkbox" id="payEnCod" ${p.enableCod ? 'checked' : ''} />
+              <span style="font-size:12.5px;font-weight:700;">Cash on Delivery</span>
+            </label>
+          </div>
+
+          <div class="admin-span-2" style="display:flex;flex-wrap:wrap;gap:14px;">
+            <label style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px;">
+              <input type="checkbox" id="payFastestBadge" ${p.showFastestBadge ? 'checked' : ''} /> Show "Fastest" badge on PhonePe
+            </label>
+            <label style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px;">
+              <input type="checkbox" id="payReqUtr" ${p.requireUtrOnUpi ? 'checked' : ''} /> Require UTR / Transaction ID for UPI
+            </label>
+          </div>
+
+          <div class="admin-span-2">
+            <button type="submit" class="pdp-btn-solid" style="width:100%;">Save Payment Settings</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    let pendingQrData = p.qrImage || '';
+
+    $('payQrFile').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const compressed = await compressImageFile(file);
+      if (compressed) {
+        pendingQrData = compressed;
+        $('payQrPreview').src = compressed;
+        showToast('QR image ready — click Save Payment Settings');
+      }
+    });
+
+    $('clearCustomQrBtn')?.addEventListener('click', () => {
+      pendingQrData = '';
+      state.settings.payment.qrImage = '';
+      saveState();
+      renderAdminDashboard();
+      showToast('Switched back to Auto UPI QR');
+    });
+
+    $('adminPaymentForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.settings.payment = {
+        upiId: $('payUpiId').value.trim() || 'offerzonee@ybl',
+        payeeName: $('payPayeeName').value.trim() || state.settings.storeName,
+        qrImage: pendingQrData,
+        enablePhonePe: $('payEnPhonePe').checked,
+        showFastestBadge: $('payFastestBadge').checked,
+        enablePaytm: $('payEnPaytm').checked,
+        enableScanQr: $('payEnScanQr').checked,
+        enableCod: $('payEnCod').checked,
+        requireUtrOnUpi: $('payReqUtr').checked
+      };
+      saveState();
+      renderAdminDashboard();
+      showToast('PhonePe, Paytm & QR settings saved!');
     });
   }
 
