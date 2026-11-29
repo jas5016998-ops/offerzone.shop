@@ -4,7 +4,7 @@ window.APP_DATA = {
     domain: 'offer-zonee.shop',
     supportEmail: 'support@offer-zonee.shop',
     supportPhone: '+91 98765 43210',
-    businessAddress: 'Station Road, Haibargaon, Nagaon, Assam - 782123, India',
+    businessAddress: 'Shop 12, Flora Fountain, Fort, Mumbai, Maharashtra - 400001, India',
     businessHours: 'Mon - Sat, 10:00 AM - 7:00 PM IST',
     metaPixelId: '',
     returnDays: '7 Days',
@@ -323,54 +323,15 @@ window.APP_DATA = {
   ],
 
   locations: [
-    { city: 'Nagaon', pin: '782123', state: 'Assam' },
-    { city: 'Guwahati', pin: '781001', state: 'Assam' },
-    { city: 'New Delhi', pin: '110001', state: 'Delhi' },
     { city: 'Mumbai', pin: '400001', state: 'Maharashtra' },
+    { city: 'New Delhi', pin: '110001', state: 'Delhi' },
     { city: 'Bengaluru', pin: '560001', state: 'Karnataka' },
-    { city: 'Kolkata', pin: '700001', state: 'West Bengal' }
+    { city: 'Kolkata', pin: '700001', state: 'West Bengal' },
+    { city: 'Hyderabad', pin: '500001', state: 'Telangana' },
+    { city: 'Pune', pin: '411001', state: 'Maharashtra' }
   ],
 
-  defaultCart: [
-    {
-      productId: 'M-101',
-      size: 'M',
-      style: 'Royal Blue - Keyhole Neck',
-      qty: 1
-    },
-    {
-      productId: 'M-102',
-      size: '100ml (Pack of 2)',
-      style: 'Saffron + Lactic Acid',
-      qty: 1
-    },
-    {
-      productId: 'M-106',
-      size: 'IND-6',
-      style: 'Pearl White Bow',
-      qty: 1
-    }
-  ],
+  defaultCart: [],
 
-  defaultOrders: [
-    {
-      orderId: 'OZ-904821',
-      date: '25 Nov 2026',
-      status: 'Out for Delivery',
-      customerName: 'Rahul Sharma',
-      customerPhone: '9876543210',
-      addressLine: 'Near Station Road, Haibargaon',
-      deliveryTo: 'Nagaon - 782123',
-      paymentMethod: 'Cash on Delivery',
-      items: [
-        {
-          productId: 'M-103',
-          size: 'L',
-          style: 'Navy Blue Zari',
-          qty: 1,
-          pricePaid: 599
-        }
-      ]
-    }
-  ]
+  defaultOrders: []
 };

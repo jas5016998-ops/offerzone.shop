@@ -1,6 +1,6 @@
 (() => {
   const DATA = window.APP_DATA;
-  const STORAGE_KEY = 'offer_zonee_state_v2';
+  const STORAGE_KEY = 'offer_zonee_state_v3';
 
   function clone(obj) {
     return JSON.parse(JSON.stringify(obj));
@@ -17,7 +17,7 @@
           activeSub: parsed.activeSub !== undefined ? parsed.activeSub : 'face-wash',
           subFilterActive: !!parsed.subFilterActive,
           searchQuery: '',
-          location: parsed.location || { city: 'Nagaon', pin: '782123', state: 'Assam' },
+          location: parsed.location || { city: 'Mumbai', pin: '400001', state: 'Maharashtra' },
           products: Array.isArray(parsed.products) && parsed.products.length ? parsed.products : clone(DATA.products),
           settings: {
             ...clone(DATA.defaultSettings),
@@ -39,7 +39,7 @@
       activeSub: 'face-wash',
       subFilterActive: false,
       searchQuery: '',
-      location: { city: 'Nagaon', pin: '782123', state: 'Assam' },
+      location: { city: 'Mumbai', pin: '400001', state: 'Maharashtra' },
       products: clone(DATA.products),
       settings: clone(DATA.defaultSettings),
       cart: clone(DATA.defaultCart),
@@ -852,7 +852,7 @@
     };
   }
 
-  let draftCustomer = { name: 'Rahul Sharma', phone: '9876543210', addressLine: '' };
+  let draftCustomer = { name: '', phone: '', addressLine: '', pin: '', city: '' };
 
   function renderCartOverlay() {
     const body = $('cartBody');
@@ -956,31 +956,27 @@
       $('cartFooterTotal').textContent = `₹${totals.offerTotal}`;
       $('cartContinueBtn').textContent = 'Save & Continue';
 
-      const defaultAddr = state.location.city === 'Nagaon'
-        ? 'Near Station Road, Haibargaon'
-        : `Main Market Road, ${state.location.city}`;
-
       body.innerHTML = `
         <div class="checkout-form">
           <div class="form-field">
-            <label>Full Name</label>
-            <input type="text" id="addrName" value="${escapeHtml(draftCustomer.name)}" />
+            <label>Full Name *</label>
+            <input type="text" id="addrName" value="${escapeHtml(draftCustomer.name || '')}" placeholder="Enter your full name" required />
           </div>
           <div class="form-field">
-            <label>Mobile Number</label>
-            <input type="tel" id="addrPhone" value="${escapeHtml(draftCustomer.phone)}" />
+            <label>Mobile Number *</label>
+            <input type="tel" id="addrPhone" maxlength="13" value="${escapeHtml(draftCustomer.phone || '')}" placeholder="Enter 10-digit mobile number" required />
           </div>
           <div class="form-field">
-            <label>House No., Building, Road / Area</label>
-            <textarea id="addrLine" rows="2">${escapeHtml(draftCustomer.addressLine || defaultAddr)}</textarea>
+            <label>House No., Building, Road / Area *</label>
+            <textarea id="addrLine" rows="2" placeholder="Enter house no., street, landmark / area" required>${escapeHtml(draftCustomer.addressLine || '')}</textarea>
           </div>
           <div class="form-field">
-            <label>Pincode</label>
-            <input type="text" id="addrPin" value="${escapeHtml(state.location.pin)}" />
+            <label>Pincode *</label>
+            <input type="text" id="addrPin" maxlength="6" inputmode="numeric" value="${escapeHtml(draftCustomer.pin || '')}" placeholder="Enter 6-digit pincode" required />
           </div>
           <div class="form-field">
-            <label>City &amp; State</label>
-            <input type="text" id="addrCity" value="${escapeHtml(state.location.city)}, ${escapeHtml(state.location.state)}" />
+            <label>City &amp; State *</label>
+            <input type="text" id="addrCity" value="${escapeHtml(draftCustomer.city || '')}" placeholder="Enter city &amp; state (e.g. Mumbai, Maharashtra)" required />
           </div>
         </div>
       `;
@@ -1171,10 +1167,12 @@
       orderId: `OZ-${Math.floor(100000 + Math.random() * 900000)}`,
       date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
       status: 'Order Confirmed',
-      customerName: draftCustomer.name,
-      customerPhone: draftCustomer.phone,
-      addressLine: draftCustomer.addressLine || `Main Road, ${state.location.city}`,
-      deliveryTo: `${state.location.city} - ${state.location.pin}`,
+      customerName: draftCustomer.name || 'Customer',
+      customerPhone: draftCustomer.phone || '',
+      addressLine: draftCustomer.addressLine || '',
+      deliveryTo: draftCustomer.city && draftCustomer.pin
+        ? `${draftCustomer.city.split(',')[0].trim()} - ${draftCustomer.pin}`
+        : `${state.location.city} - ${state.location.pin}`,
       paymentMethod: payLabel,
       items: state.cart.map((it) => {
         const p = getProduct(it.productId);
@@ -1193,6 +1191,7 @@
     state.cart = [];
     checkoutOrderRef = '';
     draftUtr = '';
+    draftCustomer = { name: '', phone: '', addressLine: '', pin: '', city: '' };
     upiAwaitingConfirm = false;
     saveState();
     postStateApi({ action: 'place_order', order: newOrder, fallbackOrders: state.orders }).then((r) => {
@@ -2244,7 +2243,7 @@
         Enter your pincode or pick a city for accurate delivery speed &amp; offers.
       </p>
       <div style="display:flex;gap:8px;margin-bottom:14px;">
-        <input id="customPinInput" type="text" maxlength="6" placeholder="Enter 6-digit Pincode (e.g. 782123)"
+        <input id="customPinInput" type="text" maxlength="6" placeholder="Enter 6-digit Pincode (e.g. 400001)"
           style="flex:1;padding:9px 12px;border:1.3px solid #CFCFD9;border-radius:8px;font-size:13px;" />
         <button class="btn-primary-sm" id="applyPinBtn">Apply</button>
       </div>
@@ -2626,18 +2625,24 @@
         trackFbEvent('InitiateCheckout', { value: calcCartTotals().offerTotal, currency: 'INR' });
         renderCartOverlay();
       } else if (checkoutStep === 2) {
-        draftCustomer = {
-          name: $('addrName')?.value.trim() || 'Shopper',
-          phone: $('addrPhone')?.value.trim() || '9876543210',
-          addressLine: $('addrLine')?.value.trim() || ''
-        };
-        const pin = $('addrPin')?.value.trim();
-        if (pin && /^\d{6}$/.test(pin)) {
-          const cityRaw = $('addrCity')?.value.split(',')[0]?.trim() || state.location.city;
-          state.location = { city: cityRaw, pin, state: state.location.state };
-          saveState();
-          updateBadges();
+        const name = ($('addrName')?.value || '').trim();
+        const phone = ($('addrPhone')?.value || '').trim();
+        const addressLine = ($('addrLine')?.value || '').trim();
+        const pin = ($('addrPin')?.value || '').trim();
+        const cityInput = ($('addrCity')?.value || '').trim();
+        if (!name || phone.replace(/\D/g, '').length < 10 || !addressLine || !/^\d{6}$/.test(pin) || !cityInput) {
+          showToast('Please enter complete delivery address & 6-digit pincode');
+          return;
         }
+        draftCustomer = { name, phone, addressLine, pin, city: cityInput };
+        const cityParts = cityInput.split(',').map((s) => s.trim()).filter(Boolean);
+        state.location = {
+          city: cityParts[0] || state.location.city,
+          pin,
+          state: cityParts[1] || state.location.state
+        };
+        saveState();
+        updateBadges();
         checkoutStep = 3;
         renderCartOverlay();
       } else if (checkoutStep === 3) {
