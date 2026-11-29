@@ -2227,3 +2227,186 @@ input {
   padding: 5px 0;
   color: #334155;
 }
+
+/* ================= OFFERZONE PHONEPE & PAYTM CHECKOUT CONFIRMATION VIEWS ================= */
+.upi-app-screen {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #F4F5F8;
+}
+
+.upi-app-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 16px;
+  background: #FFFFFF;
+}
+
+.upi-app-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1A1A1A;
+}
+
+.phonepe-pay-card {
+  margin: 14px 12px;
+  background: #FFFFFF;
+  border-radius: 14px;
+  padding: 18px 16px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+
+.phonepe-payee-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.phonepe-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #5F7280;
+  color: #FFFFFF;
+  font-size: 18px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.phonepe-payee-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1F2937;
+}
+
+.phonepe-payee-sub {
+  font-size: 11.5px;
+  color: #6B7280;
+  margin-top: 2px;
+}
+
+.phonepe-amount-box {
+  background: #F1F2F4;
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 24px;
+  font-weight: 800;
+  color: #111827;
+}
+
+.phonepe-bottom-bar {
+  margin-top: auto;
+  background: #FFFFFF;
+  border-top: 1px solid #EAEAF0;
+}
+
+.phonepe-proceed-btn {
+  width: 100%;
+  padding: 16px;
+  background: #6739B7;
+  color: #FFFFFF;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.paytm-pay-wrap {
+  flex: 1;
+  background: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 18px 24px;
+  text-align: center;
+}
+
+.paytm-shop-circle {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #E8F4FD;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.paytm-payee-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 17px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.paytm-verified-tick {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #00BAF2;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.paytm-big-amount {
+  font-size: 46px;
+  font-weight: 800;
+  color: #1E2430;
+  margin-top: 34px;
+  letter-spacing: -1px;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.paytm-big-amount span.rs {
+  font-size: 22px;
+  font-weight: 700;
+  margin-top: 8px;
+}
+
+.paytm-words {
+  font-size: 12.5px;
+  color: #4B5563;
+  margin-top: 6px;
+}
+
+.paytm-note-pill {
+  display: inline-block;
+  background: #F5F6F8;
+  border: 1px solid #E5E7EB;
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 13px;
+  color: #374151;
+  margin-top: auto;
+  margin-bottom: 14px;
+}
+
+.paytm-proceed-btn {
+  width: 100%;
+  padding: 14px 18px;
+  border-radius: 999px;
+  background: #00428A;
+  color: #FFFFFF;
+  font-size: 15.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
