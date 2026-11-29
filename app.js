@@ -2451,35 +2451,90 @@
         const pn = (payCfg.payeeName || 'OfferZone').trim();
         const prefix = payCfg.txNotePrefix !== undefined ? String(payCfg.txNotePrefix) : 'OrderNo: ';
         const tn = `${prefix}${orderRef}`.trim();
-        const am = Number(amount).toFixed(2).replace(/\.00$/, '');
-        const qs = `pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&tr=${encodeURIComponent(orderRef)}&tn=${encodeURIComponent(tn)}&am=${encodeURIComponent(am)}&cu=INR`;
-        const schemeMap = {
-          gpay: `tez://upi/pay?${qs}`,
-          phonepe: `phonepe://pay?${qs}`,
-          paytm: `paytmmp://pay?${qs}`,
-          bhim_upi: `upi://pay?${qs}`,
-          whatspp_pay: `upi://pay?${qs}`
-        };
+        const amFixed = Number(amount).toFixed(2);
+        const paise = Math.round(Number(amount) * 100);
+        const paytmSign = 'AAuN7izDWN5cb8A5scnUiNME+LkZqI2DWgkXlN1McoP6WZABa/KkFTiLvuPRP6/nWK8BPg/rPhb+u4QMrUEX10UsANTDbJaALcSM9b8Wk218X+55T/zOzb7xoiB+BcX8yYuYayELImXJHIgL/c7nkAnHrwUCmbM97nRbCVVRvU0ku3Tr';
+
+        if (selectedPayment === 'phonepe') {
+          const nativePayload = {
+            p2pPaymentCheckoutParams: {
+              checkoutType: 'COLLECT',
+              initialAmount: paise,
+              note: { type: 'text', message: `TXN${orderRef}` },
+              supportedInstruments: -1
+            },
+            contact: { type: 'EXTERNAL_MERCHANT', name: pn, vpa: pa }
+          };
+          const jsonStr = JSON.stringify(nativePayload);
+          const utf8Bytes = unescape(encodeURIComponent(jsonStr));
+          const b64 = btoa(utf8Bytes);
+          return {
+            success: true,
+            kind: 'redirect',
+            url: `phonepe://native?data=${encodeURIComponent(b64)}&id=p2ppayment`,
+            tr: orderRef,
+            tn,
+            amount: amFixed
+          };
+        }
+
+        if (selectedPayment === 'paytm') {
+          return {
+            success: true,
+            kind: 'redirect',
+            url: `paytmmp://cash_wallet?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${amFixed}&tr=&mc=8999&cu=INR&tn=${encodeURIComponent(tn)}&sign=${encodeURIComponent(paytmSign)}&featuretype=money_transfer`,
+            tr: orderRef,
+            tn,
+            amount: amFixed
+          };
+        }
+
+        if (selectedPayment === 'bhim_upi') {
+          return {
+            success: true,
+            kind: 'redirect',
+            url: `bhim://pay?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${amFixed}&tr=&mc=8999&cu=INR&tn=${encodeURIComponent(tn)}`,
+            tr: orderRef,
+            tn,
+            amount: amFixed
+          };
+        }
+
+        if (selectedPayment === 'whatspp_pay') {
+          return {
+            success: true,
+            kind: 'redirect',
+            url: `whatsapp://pay?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${amFixed}&tr=&mc=8999&cu=INR&tn=${encodeURIComponent(tn)}`,
+            tr: orderRef,
+            tn,
+            amount: amFixed
+          };
+        }
+
         if (selectedPayment === 'qr_code') {
+          const qrUri = `upi://pay?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${amFixed}&cu=INR&tr=${encodeURIComponent(orderRef)}&tn=${encodeURIComponent(orderRef)}`;
           return {
             success: true,
             kind: 'qr',
-            qrPayload: `upi://pay?${qs}`,
+            url: qrUri,
+            qrPayload: qrUri,
             customQrImage: payCfg.qrImage || '',
             tr: orderRef,
             tn,
-            amount: am
+            amount: amFixed
           };
         }
+
+        const gpayQs = `pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&tr=${encodeURIComponent(orderRef)}&tn=${encodeURIComponent(tn)}&am=${amFixed}&cu=INR&mc=8999`;
         return {
           success: true,
-          kind: selectedPayment,
-          url: schemeMap[selectedPayment] || `upi://pay?${qs}`,
+          kind: selectedPayment === 'gpay' ? 'gpay' : 'redirect',
+          url: selectedPayment === 'gpay' ? `tez://upi/pay?${gpayQs}` : `upi://pay?${gpayQs}`,
           pa,
           pn,
           tr: orderRef,
           tn,
-          amount: am
+          amount: amFixed
         };
       }
 
@@ -2489,6 +2544,7 @@
           const res = await fetch('/api/payment-intent', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            cache: 'no-store',
             body: JSON.stringify({
               payType: selectedPayment,
               amount,
@@ -2507,14 +2563,11 @@
 
         if (selectedPayment === 'qr_code') {
           window._lastQrSrc = data.customQrImage
-            || `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(data.qrPayload || '')}`;
+            || `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(data.qrPayload || data.url || '')}`;
           upiAwaitingConfirm = true;
           renderCartOverlay();
           return;
         }
-
-        upiAwaitingConfirm = true;
-        renderCartOverlay();
 
         let launchedGpay = false;
         if (selectedPayment === 'gpay' && window.PaymentRequest && data.pa && data.pn) {
@@ -2526,33 +2579,40 @@
                 pn: data.pn,
                 tr: data.tr,
                 tn: data.tn,
-                url: 'https://offerzonee.shop/',
-                mc: '5399',
-                currencyCode: 'INR'
+                url: `${window.location.origin}/order/${encodeURIComponent(data.tr)}`,
+                mc: '0000'
               }
             }];
             const details = {
               total: {
-                label: `${data.pn} Order`,
+                label: 'Total',
                 amount: { currency: 'INR', value: String(data.amount) }
-              }
+              },
+              displayItems: [{
+                label: 'Original Amount',
+                amount: { currency: 'INR', value: String(data.amount) }
+              }]
             };
             const request = new PaymentRequest(supportedInstruments, details);
             const canPay = await request.canMakePayment();
             if (canPay) {
               launchedGpay = true;
-              request.show().catch(() => {});
+              upiAwaitingConfirm = true;
+              renderCartOverlay();
+              const instrument = await request.show();
+              if (instrument && typeof instrument.complete === 'function') {
+                await instrument.complete('success');
+              }
+              return;
             }
           } catch (_) {}
         }
 
         if (!launchedGpay && data.url) {
-          const link = document.createElement('a');
-          link.href = data.url;
-          link.style.display = 'none';
-          document.body.appendChild(link);
-          link.click();
-          setTimeout(() => link.remove(), 500);
+          upiAwaitingConfirm = true;
+          window.location.href = data.url;
+          setTimeout(() => renderCartOverlay(), 900);
+          return;
         }
       } catch (err) {
         showToast('Unable to start UPI payment');

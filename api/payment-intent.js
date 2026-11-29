@@ -1,6 +1,7 @@
 import { get } from '@vercel/blob';
 
 const CATALOG_PATH = 'store/catalog.json';
+const PAYTM_CASH_WALLET_SIGN = 'AAuN7izDWN5cb8A5scnUiNME+LkZqI2DWgkXlN1McoP6WZABa/KkFTiLvuPRP6/nWK8BPg/rPhb+u4QMrUEX10UsANTDbJaALcSM9b8Wk218X+55T/zOzb7xoiB+BcX8yYuYayELImXJHIgL/c7nkAnHrwUCmbM97nRbCVVRvU0ku3Tr';
 
 async function readCatalog() {
   try {
@@ -28,69 +29,111 @@ export default async function handler(req, res) {
 
     const catalog = await readCatalog();
     const payCfg = (catalog && catalog.settings && catalog.settings.payment) || {};
-    const pa = String(body.fallbackUpiId || payCfg.upiId || 'offerzonee@ybl').trim();
+    const pa = String(payCfg.upiId || body.fallbackUpiId || 'offerzonee@ybl').trim();
     const pn = String(payCfg.payeeName || 'OfferZone').trim();
     const prefix = payCfg.txNotePrefix !== undefined ? String(payCfg.txNotePrefix) : 'OrderNo: ';
     const tr = String(body.orderRef || Math.floor(1000000000 + Math.random() * 9000000000));
     const tn = `${prefix}${tr}`.trim();
-    const am = amountNum.toFixed(2).replace(/\.00$/, '');
-
-    const qs = `pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&tr=${encodeURIComponent(tr)}&tn=${encodeURIComponent(tn)}&am=${encodeURIComponent(am)}&cu=INR`;
-
-    if (payType === 'qr_code') {
-      return res.status(200).json({
-        success: true,
-        kind: 'qr',
-        qrPayload: `upi://pay?${qs}`,
-        customQrImage: payCfg.qrImage || '',
-        tr,
-        tn,
-        amount: am
-      });
-    }
-
-    if (payType === 'gpay') {
-      return res.status(200).json({
-        success: true,
-        kind: 'gpay',
-        url: `tez://upi/pay?${qs}`,
-        pa,
-        pn,
-        tr,
-        tn,
-        amount: am
-      });
-    }
+    const amFixed = amountNum.toFixed(2);
+    const paise = Math.round(amountNum * 100);
 
     if (payType === 'phonepe') {
+      const nativePayload = {
+        p2pPaymentCheckoutParams: {
+          checkoutType: 'COLLECT',
+          initialAmount: paise,
+          note: {
+            type: 'text',
+            message: `TXN${tr}`
+          },
+          supportedInstruments: -1
+        },
+        contact: {
+          type: 'EXTERNAL_MERCHANT',
+          name: pn,
+          vpa: pa
+        }
+      };
+      const b64 = Buffer.from(JSON.stringify(nativePayload), 'utf8').toString('base64');
       return res.status(200).json({
         success: true,
-        kind: 'phonepe',
-        url: `phonepe://pay?${qs}`,
+        kind: 'redirect',
+        url: `phonepe://native?data=${encodeURIComponent(b64)}&id=p2ppayment`,
         tr,
         tn,
-        amount: am
+        amount: amFixed
       });
     }
 
     if (payType === 'paytm') {
+      const paytmUrl = `paytmmp://cash_wallet?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${amFixed}&tr=&mc=8999&cu=INR&tn=${encodeURIComponent(tn)}&sign=${encodeURIComponent(PAYTM_CASH_WALLET_SIGN)}&featuretype=money_transfer`;
       return res.status(200).json({
         success: true,
-        kind: 'paytm',
-        url: `paytmmp://pay?${qs}`,
+        kind: 'redirect',
+        url: paytmUrl,
         tr,
         tn,
-        amount: am
+        amount: amFixed
+      });
+    }
+
+    if (payType === 'bhim_upi') {
+      return res.status(200).json({
+        success: true,
+        kind: 'redirect',
+        url: `bhim://pay?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${amFixed}&tr=&mc=8999&cu=INR&tn=${encodeURIComponent(tn)}`,
+        tr,
+        tn,
+        amount: amFixed
+      });
+    }
+
+    if (payType === 'whatspp_pay') {
+      return res.status(200).json({
+        success: true,
+        kind: 'redirect',
+        url: `whatsapp://pay?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${amFixed}&tr=&mc=8999&cu=INR&tn=${encodeURIComponent(tn)}`,
+        tr,
+        tn,
+        amount: amFixed
+      });
+    }
+
+    if (payType === 'qr_code') {
+      const qrUri = `upi://pay?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${amFixed}&cu=INR&tr=${encodeURIComponent(tr)}&tn=${encodeURIComponent(tr)}`;
+      return res.status(200).json({
+        success: true,
+        kind: 'qr',
+        url: qrUri,
+        qrPayload: qrUri,
+        customQrImage: payCfg.qrImage || '',
+        tr,
+        tn,
+        amount: amFixed
+      });
+    }
+
+    if (payType === 'gpay') {
+      const gpayQs = `pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&tr=${encodeURIComponent(tr)}&tn=${encodeURIComponent(tn)}&am=${amFixed}&cu=INR&mc=8999`;
+      return res.status(200).json({
+        success: true,
+        kind: 'gpay',
+        url: `tez://upi/pay?${gpayQs}`,
+        pa,
+        pn,
+        tr,
+        tn,
+        amount: amFixed
       });
     }
 
     return res.status(200).json({
       success: true,
-      kind: payType,
-      url: `upi://pay?${qs}`,
+      kind: 'redirect',
+      url: `upi://pay?pa=${encodeURIComponent(pa)}&pn=${encodeURIComponent(pn)}&am=${amFixed}&cu=INR&tr=${encodeURIComponent(tr)}&tn=${encodeURIComponent(tn)}`,
       tr,
       tn,
-      amount: am
+      amount: amFixed
     });
   } catch (err) {
     console.error('payment-intent error:', err);
