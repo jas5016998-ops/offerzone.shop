@@ -15,9 +15,11 @@ window.APP_DATA = {
       payeeName: 'OfferZone',
       txNotePrefix: 'OrderNo: ',
       qrImage: '',
+      enableGpay: true,
       enablePhonePe: true,
-      showFastestBadge: true,
       enablePaytm: true,
+      enableBhim: true,
+      enableWhatsapp: true,
       enableScanQr: true,
       enableCod: true,
       requireUtrOnUpi: false
