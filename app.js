@@ -1008,9 +1008,7 @@
       $('cartFooterTotal').textContent = `₹${amount}`;
       $('cartContinueBtn').textContent = selectedPayment === 'cod'
         ? 'Place Order'
-        : upiAwaitingConfirm
-          ? 'Confirm Order'
-          : 'Pay Now';
+        : 'Pay Now';
 
       const upiMethods = [
         { id: 'gpay', label: 'Google Pay', icon: 'assets/icon-gpay.svg', enabled: payCfg.enableGpay !== false },
@@ -2605,9 +2603,11 @@
         }
 
         if (!launchedGpay && data.url) {
-          upiAwaitingConfirm = true;
+          if (payCfg.requireUtrOnUpi) {
+            upiAwaitingConfirm = true;
+            setTimeout(() => renderCartOverlay(), 900);
+          }
           window.location.href = data.url;
-          setTimeout(() => renderCartOverlay(), 900);
           return;
         }
       } catch (err) {
@@ -2615,7 +2615,7 @@
       } finally {
         if (payBtn) {
           payBtn.disabled = false;
-          if (!upiAwaitingConfirm) payBtn.textContent = prevLabel;
+          payBtn.textContent = selectedPayment === 'cod' ? 'Place Order' : 'Pay Now';
         }
       }
     }
@@ -2646,10 +2646,9 @@
           placeOrder();
           return;
         }
-        if (upiAwaitingConfirm) {
-          const payCfg = state.settings.payment || DATA.defaultSettings.payment;
+        if (upiAwaitingConfirm && payCfgCheckHasUtr()) {
           const utr = ($('utrInput')?.value || '').trim();
-          if (payCfg.requireUtrOnUpi && utr.length < 6) {
+          if (utr.length < 6) {
             showToast('Please enter valid UTR / Transaction ID');
             return;
           }
@@ -2660,6 +2659,11 @@
         initiateSelectedUpiPayment();
       }
     });
+
+    function payCfgCheckHasUtr() {
+      const payCfg = state.settings.payment || DATA.defaultSettings.payment;
+      return !!payCfg.requireUtrOnUpi && !!$('utrInput');
+    }
 
     $('pdpBackBtn').addEventListener('click', () => {
       $('pdpOverlay').classList.add('hidden');
