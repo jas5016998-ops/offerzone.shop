@@ -126,6 +126,99 @@
     }
   }
 
+  let cloudSyncInFlight = false;
+  function refreshAllVisibleViews() {
+    syncTimersFromProducts();
+    initMetaPixel();
+    updateBadges();
+    renderHomeProducts();
+    if (state.activeTab === 'categories') renderCategoriesTab();
+    if (state.activeTab === 'mall') renderMallTab();
+    if (state.activeTab === 'videos') renderVideosTab();
+    if (state.activeTab === 'orders') renderOrdersTab();
+    if (!$('adminOverlay').classList.contains('hidden')) renderAdminDashboard();
+  }
+
+  async function postStateApi(payload) {
+    try {
+      const res = await fetch('/api/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) return { ok: false };
+      return await res.json();
+    } catch (_) {
+      return { ok: false };
+    }
+  }
+
+  async function syncCatalogToCloud() {
+    const resp = await postStateApi({
+      action: 'save_catalog',
+      products: state.products,
+      settings: state.settings
+    });
+    if (!resp.ok && window.location.hostname !== '127.0.0.1' && window.location.hostname !== 'localhost') {
+      showToast('Cloud sync failed — please retry');
+    }
+    return resp.ok;
+  }
+
+  async function syncOrdersToCloud() {
+    return postStateApi({
+      action: 'save_orders',
+      orders: state.orders
+    });
+  }
+
+  async function loadFromCloud(isBackground = false) {
+    if (cloudSyncInFlight) return;
+    cloudSyncInFlight = true;
+    try {
+      const res = await fetch(`/api/state?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data?.ok) return;
+
+      let changed = false;
+      if (data.catalog) {
+        if (Array.isArray(data.catalog.products) && data.catalog.products.length) {
+          state.products = data.catalog.products;
+          changed = true;
+        }
+        if (data.catalog.settings) {
+          state.settings = {
+            ...clone(DATA.defaultSettings),
+            ...data.catalog.settings,
+            payment: {
+              ...clone(DATA.defaultSettings.payment),
+              ...(data.catalog.settings.payment || {})
+            }
+          };
+          changed = true;
+        }
+      }
+      if (Array.isArray(data.orders)) {
+        state.orders = data.orders;
+        changed = true;
+      }
+
+      if (changed) {
+        // Avoid overwriting an actively open Admin product form while typing
+        const isEditingProduct = !$('adminOverlay').classList.contains('hidden') && editingProductId !== null;
+        saveState();
+        if (!isEditingProduct || !isBackground) {
+          refreshAllVisibleViews();
+        }
+      }
+    } catch (_) {
+      // Fallback gracefully when running offline / pure static preview
+    } finally {
+      cloudSyncInFlight = false;
+    }
+  }
+
   const $ = (id) => document.getElementById(id);
 
   function escapeHtml(str) {
@@ -1174,6 +1267,12 @@
     draftUtr = '';
     upiAwaitingConfirm = false;
     saveState();
+    postStateApi({ action: 'place_order', order: newOrder, fallbackOrders: state.orders }).then((r) => {
+      if (r?.ok && Array.isArray(r.orders)) {
+        state.orders = r.orders;
+        saveState();
+      }
+    });
     updateBadges();
     trackFbEvent('Purchase', { value: totals.offerTotal, currency: 'INR' });
     checkoutStep = 4;
@@ -1459,13 +1558,13 @@
       reader.onload = (ev) => {
         const img = new Image();
         img.onload = () => {
-          const maxW = 480;
+          const maxW = 420;
           const scale = Math.min(1, maxW / img.width);
           const canvas = document.createElement('canvas');
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
           canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL('image/jpeg', 0.72));
+          resolve(canvas.toDataURL('image/jpeg', 0.68));
         };
         img.onerror = () => resolve(null);
         img.src = ev.target.result;
@@ -1837,6 +1936,7 @@
 
         syncTimersFromProducts();
         saveState();
+        syncCatalogToCloud();
         renderHomeProducts();
         editingProductId = null;
         editingProductImages = [];
@@ -1861,6 +1961,7 @@
         copy.title = `${orig.title} (Copy)`;
         state.products.unshift(copy);
         saveState();
+        syncCatalogToCloud();
         renderHomeProducts();
         renderAdminDashboard();
         showToast(`Duplicated as ${copy.id}`);
@@ -1873,6 +1974,7 @@
         if (!prod) return;
         prod.outOfStock = !prod.outOfStock;
         saveState();
+        syncCatalogToCloud();
         renderHomeProducts();
         renderAdminDashboard();
         showToast(prod.outOfStock ? 'Marked Out of Stock' : 'Marked In Stock');
@@ -1886,6 +1988,7 @@
         state.cart = state.cart.filter((c) => c.productId !== pid);
         state.wishlist = state.wishlist.filter((w) => w !== pid);
         saveState();
+        syncCatalogToCloud();
         updateBadges();
         renderHomeProducts();
         renderAdminDashboard();
@@ -1935,6 +2038,7 @@
         const idx = Number(sel.dataset.ordStatus);
         state.orders[idx].status = sel.value;
         saveState();
+        syncOrdersToCloud();
         showToast(`Order #${state.orders[idx].orderId} -> ${sel.value}`);
       });
     });
@@ -1943,6 +2047,7 @@
       btn.addEventListener('click', () => {
         state.orders.splice(Number(btn.dataset.ordDel), 1);
         saveState();
+        syncOrdersToCloud();
         renderAdminDashboard();
         showToast('Order deleted');
       });
@@ -2039,6 +2144,7 @@
       pendingQrData = '';
       state.settings.payment.qrImage = '';
       saveState();
+      syncCatalogToCloud();
       renderAdminDashboard();
       showToast('Switched back to Auto UPI QR');
     });
@@ -2058,8 +2164,9 @@
         requireUtrOnUpi: $('payReqUtr').checked
       };
       saveState();
+      syncCatalogToCloud();
       renderAdminDashboard();
-      showToast('PhonePe, Paytm & QR settings saved!');
+      showToast('PhonePe, Paytm & QR settings saved & synced!');
     });
   }
 
@@ -2142,10 +2249,11 @@
         businessAddress: $('setAddress').value.trim()
       };
       saveState();
+      syncCatalogToCloud();
       updateBadges();
       initMetaPixel();
       renderAdminDashboard();
-      showToast('Settings & Pixel saved!');
+      showToast('Settings & Pixel saved & synced!');
     });
 
     $('exportStoreBtn').addEventListener('click', () => {
@@ -2164,10 +2272,16 @@
       state = loadState();
       syncTimersFromProducts();
       saveState();
+      postStateApi({
+        action: 'reset_all',
+        products: state.products,
+        settings: state.settings,
+        orders: state.orders
+      });
       updateBadges();
       renderHomeProducts();
       renderAdminDashboard();
-      showToast('Reset to default catalog & Nagaon - 782123');
+      showToast('Reset to default catalog & synced!');
     });
   }
 
@@ -2479,6 +2593,20 @@
     });
 
     window.addEventListener('hashchange', handleHashRoute);
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY) {
+        const fresh = loadState();
+        state.products = fresh.products;
+        state.settings = fresh.settings;
+        state.orders = fresh.orders;
+        refreshAllVisibleViews();
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        loadFromCloud(true);
+      }
+    });
   }
 
   function handleHashRoute() {
@@ -2500,7 +2628,7 @@
     });
   }, 1000);
 
-  // Boot app
+  // Boot app & immediately sync latest products/settings/orders from Vercel Cloud
   initMetaPixel();
   updateBadges();
   renderPrimaryCategories();
@@ -2508,4 +2636,5 @@
   renderHomeProducts();
   bindEvents();
   handleHashRoute();
+  loadFromCloud(false);
 })();
