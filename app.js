@@ -1190,146 +1190,24 @@
         showToast(`Copied UPI ID: ${upiId}`);
       });
 
-      function openUpiPayScreen(appScheme) {
-        const screen = $('upiPayScreen');
-        const initialChar = (payeeName || 'O').trim().charAt(0).toUpperCase();
-        let appLaunched = false;
-
-        function renderPayScreen() {
-          if (appScheme === 'phonepe') {
-            screen.innerHTML = `
-              <div class="upi-app-screen">
-                <div class="upi-app-topbar">
-                  <div class="upi-app-topbar-left">
-                    <button type="button" id="upiScreenBackBtn" aria-label="Back" style="padding:4px;">
-                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M19 12H5M12 19l-7-7 7-7"/>
-                      </svg>
-                    </button>
-                    <span>Pay</span>
-                  </div>
-                  <button type="button" id="upiHelpBtn" aria-label="Help" style="width:26px;height:26px;border-radius:50%;border:1.6px solid #333;font-weight:700;font-size:14px;">?</button>
-                </div>
-
-                <div class="phonepe-pay-card">
-                  <div class="phonepe-payee-row">
-                    <span class="phonepe-avatar">${escapeHtml(initialChar)}</span>
-                    <div>
-                      <div class="phonepe-payee-name">${escapeHtml(payeeName)}</div>
-                      <div class="phonepe-payee-sub">${escapeHtml(upiId)} &bull; ${escapeHtml(txNote)}</div>
-                    </div>
-                  </div>
-                  <div class="phonepe-amount-box">₹ ${amount}</div>
-                  ${appLaunched ? `
-                    <div style="margin-top:14px;">
-                      <input type="text" id="screenUtrInput" class="admin-input" value="${escapeHtml(draftUtr)}" placeholder="${payCfg.requireUtrOnUpi ? 'Enter 12-digit UTR / Ref No. *' : 'UTR / Transaction ID (Optional)'}" />
-                    </div>
-                  ` : ''}
-                </div>
-
-                <div class="phonepe-bottom-bar">
-                  ${!appLaunched
-                    ? `<button type="button" class="phonepe-proceed-btn" id="upiProceedLaunchBtn">Proceed To Pay</button>`
-                    : `<button type="button" class="phonepe-proceed-btn" style="background:var(--meesho-green);" id="upiConfirmDoneBtn">I Have Paid ₹${amount} — Confirm Order</button>`
-                  }
-                </div>
-              </div>
-            `;
-          } else {
-            screen.innerHTML = `
-              <div class="upi-app-screen" style="background:#FFFFFF;">
-                <div class="upi-app-topbar">
-                  <div class="upi-app-topbar-left">
-                    <button type="button" id="upiScreenBackBtn" aria-label="Back" style="padding:4px;">
-                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M19 12H5M12 19l-7-7 7-7"/>
-                      </svg>
-                    </button>
-                  </div>
-                  <span></span>
-                </div>
-
-                <div class="paytm-pay-wrap">
-                  <div class="paytm-shop-circle">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0066B2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M6 7h12l1 12H5L6 7z"/>
-                      <path d="M9 7a3 3 0 0 1 6 0"/>
-                    </svg>
-                  </div>
-                  <div class="paytm-payee-title">
-                    <span>${escapeHtml(payeeName)}</span>
-                    <span class="paytm-verified-tick">✓</span>
-                  </div>
-                  <div style="font-size:11.5px;color:#6B7280;margin-top:2px;">${escapeHtml(upiId)}</div>
-
-                  <div class="paytm-big-amount">
-                    <span class="rs">₹</span><span>${amount}</span>
-                  </div>
-                  <div class="paytm-words">Rupees ${escapeHtml(amountToWords(amount))} Only</div>
-
-                  ${appLaunched ? `
-                    <div style="width:100%;margin-top:18px;">
-                      <input type="text" id="screenUtrInput" class="admin-input" value="${escapeHtml(draftUtr)}" placeholder="${payCfg.requireUtrOnUpi ? 'Enter 12-digit UTR / Ref No. *' : 'UTR / Transaction ID (Optional)'}" />
-                    </div>
-                  ` : ''}
-
-                  <div class="paytm-note-pill">${escapeHtml(txNote)}</div>
-
-                  ${!appLaunched
-                    ? `<button type="button" class="paytm-proceed-btn" id="upiProceedLaunchBtn">🛡️ Proceed Securely</button>`
-                    : `<button type="button" class="paytm-proceed-btn" style="background:var(--meesho-green);" id="upiConfirmDoneBtn">✓ Confirm Payment &amp; Place Order</button>`
-                  }
-                </div>
-              </div>
-            `;
-          }
-
-          $('upiScreenBackBtn').addEventListener('click', () => {
-            screen.classList.add('hidden');
-            syncOverlayScrollLock();
-          });
-
-          $('upiHelpBtn')?.addEventListener('click', () => {
-            showToast(`Payee: ${payeeName} • Support: ${state.settings.supportPhone}`);
-          });
-
-          $('screenUtrInput')?.addEventListener('input', (e) => {
-            draftUtr = e.target.value;
-          });
-
-          $('upiProceedLaunchBtn')?.addEventListener('click', () => {
-            appLaunched = true;
-            renderPayScreen();
-            try {
-              const link = document.createElement('a');
-              link.href = appScheme === 'phonepe'
-                ? upiUri.replace('upi://pay', 'phonepe://pay')
-                : upiUri.replace('upi://pay', 'paytmmp://pay');
-              link.click();
-            } catch (_) {}
-            showToast(`Opening ${appScheme === 'phonepe' ? 'PhonePe' : 'Paytm'} for ${payeeName}...`);
-          });
-
-          $('upiConfirmDoneBtn')?.addEventListener('click', () => {
-            const utr = ($('screenUtrInput')?.value || '').trim();
-            if (payCfg.requireUtrOnUpi && utr.length < 6) {
-              showToast('Please enter valid UTR / Transaction ID');
-              return;
-            }
-            draftUtr = utr;
-            screen.classList.add('hidden');
-            syncOverlayScrollLock();
-            placeOrder();
-          });
-        }
-
-        renderPayScreen();
-        screen.classList.remove('hidden');
-        syncOverlayScrollLock();
+      function launchDirectUpiApp(appScheme) {
+        const targetUrl = appScheme === 'phonepe'
+          ? upiUri.replace('upi://pay', 'phonepe://pay')
+          : appScheme === 'paytm'
+            ? upiUri.replace('upi://pay', 'paytmmp://pay')
+            : upiUri;
+        upiAwaitingConfirm = true;
+        renderCartOverlay();
+        try {
+          const link = document.createElement('a');
+          link.href = targetUrl;
+          link.click();
+        } catch (_) {}
+        showToast(`Opening ${appScheme === 'phonepe' ? 'PhonePe' : 'Paytm'}...`);
       }
 
-      $('payPhonePeBtn')?.addEventListener('click', () => openUpiPayScreen('phonepe'));
-      $('payPaytmBtn')?.addEventListener('click', () => openUpiPayScreen('paytm'));
+      $('payPhonePeBtn')?.addEventListener('click', () => launchDirectUpiApp('phonepe'));
+      $('payPaytmBtn')?.addEventListener('click', () => launchDirectUpiApp('paytm'));
 
       function submitPaidOrder() {
         const utr = ($('utrInput')?.value || '').trim();
