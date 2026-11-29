@@ -13,7 +13,7 @@ window.APP_DATA = {
     payment: {
       upiId: 'offerzonee@ybl',
       payeeName: 'OfferZone',
-      txNotePrefix: 'Paying To OfferZone ORDER',
+      txNotePrefix: 'OrderNo: ',
       qrImage: '',
       enablePhonePe: true,
       showFastestBadge: true,
