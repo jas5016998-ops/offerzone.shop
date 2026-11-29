@@ -1059,13 +1059,9 @@
             </div>
           ` : ''}
 
-          ${selectedPayment !== 'qr_code' && selectedPayment !== 'cod' && upiAwaitingConfirm ? `
+          ${selectedPayment !== 'qr_code' && selectedPayment !== 'cod' && upiAwaitingConfirm && payCfg.requireUtrOnUpi ? `
             <div class="ms-qr-modal-box">
-              <div style="font-size:12.5px;font-weight:600;color:var(--ink-secondary);margin-bottom:8px;">
-                Completed payment in UPI app? Confirm your order below.
-              </div>
-              ${payCfg.requireUtrOnUpi ? `<input type="text" id="utrInput" class="admin-input" style="margin-bottom:8px;" value="${escapeHtml(draftUtr)}" placeholder="Enter 12-digit UTR / Ref No. *" />` : ''}
-              <button type="button" class="pdp-btn-solid" id="confirmUpiOrderBtn" style="width:100%;">I Have Paid ₹${amount} — Confirm Order</button>
+              <input type="text" id="utrInput" class="admin-input" value="${escapeHtml(draftUtr)}" placeholder="Enter 12-digit UTR / Ref No. *" />
             </div>
           ` : ''}
 
