@@ -277,7 +277,6 @@
   }
 
   function getTotalCartQty() {
-    if (directCheckoutItem) return directCheckoutItem.qty || 1;
     return state.cart.reduce((sum, item) => sum + item.qty, 0);
   }
 
@@ -1196,7 +1195,7 @@
           </div>
 
           <div class="pay-price-details">
-            <div style="font-size:14.5px;font-weight:800;color:var(--ink-primary);margin-bottom:7px;">Price Details (${getTotalCartQty()} Items)</div>
+            <div style="font-size:14.5px;font-weight:800;color:var(--ink-primary);margin-bottom:7px;">Price Details (${directCheckoutItem ? (directCheckoutItem.qty || 1) : getTotalCartQty()} Items)</div>
             <div class="pay-price-row"><span>Total Product Price</span><span>₹${totals.selling}</span></div>
             <div class="pay-price-row"><span>Total Discounts</span><span style="color:var(--meesho-green);font-weight:700;">- ₹${totals.discount}</span></div>
             <div class="pay-price-row"><span>Delivery Charges</span><span style="color:var(--meesho-green);font-weight:700;">FREE</span></div>
