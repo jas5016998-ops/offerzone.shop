@@ -184,7 +184,16 @@
       let changed = false;
       if (data.catalog) {
         if (Array.isArray(data.catalog.products) && data.catalog.products.length) {
-          state.products = data.catalog.products;
+          // Merge products intelligently: keep any local products that are not yet in cloud
+          const cloudPids = new Set(data.catalog.products.map((p) => p.id));
+          const localOnly = state.products.filter((p) => !cloudPids.has(p.id));
+          if (localOnly.length > 0) {
+            // There are local products that haven't reached cloud yet, push them to cloud
+            state.products = [...localOnly, ...data.catalog.products];
+            syncCatalogToCloud();
+          } else {
+            state.products = data.catalog.products;
+          }
           changed = true;
         }
         if (data.catalog.settings) {
@@ -777,6 +786,7 @@
 
       <div class="pdp-section">
         <div class="pdp-option-title">Product Details</div>
+        ${p.description ? `<p class="pdp-description-text">${escapeHtml(p.description)}</p>` : ''}
         <dl class="pdp-spec-list">${specsHtml}</dl>
       </div>
     `;
@@ -1485,13 +1495,13 @@
       reader.onload = (ev) => {
         const img = new Image();
         img.onload = () => {
-          const maxW = 420;
+          const maxW = 540;
           const scale = Math.min(1, maxW / img.width);
           const canvas = document.createElement('canvas');
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
           canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL('image/jpeg', 0.68));
+          resolve(canvas.toDataURL('image/jpeg', 0.65));
         };
         img.onerror = () => resolve(null);
         img.src = ev.target.result;
@@ -1621,6 +1631,11 @@
             <div>
               <label style="font-size:12px;font-weight:600;">Delivery Estimate</label>
               <input type="text" id="admDelivery" class="admin-input" value="${escapeHtml(p.deliveryDays || '3-5 Days')}" />
+            </div>
+
+            <div class="admin-span-2">
+              <label style="font-size:12px;font-weight:600;">Product Description / Details</label>
+              <textarea id="admDescription" class="admin-input" rows="4" placeholder="Enter complete product description, features, fabric care, dimensions, etc.">${escapeHtml(p.description || '')}</textarea>
             </div>
 
             <div class="admin-span-2">
@@ -1805,12 +1820,19 @@
         showToast(`${editingProductImages.length}/8 photos ready`);
       });
 
-      $('adminProductForm').addEventListener('submit', (e) => {
+      $('adminProductForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         if (editingProductImages.length < 1 || editingProductImages.length > 8) {
           showToast('Please keep 1 to 8 photos');
           return;
         }
+        const submitBtn = e.target.querySelector('button[type="submit"]');
+        const origText = submitBtn ? submitBtn.textContent : '';
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = 'Saving & Syncing to Cloud...';
+        }
+
         const isNew = editingProductId === 'NEW';
         const id = isNew ? (editingAutoId || generateUniqueProductId()) : editingProductId;
         const price = Math.max(1, Number($('admPrice').value) || 1);
@@ -1821,10 +1843,12 @@
         const isMall = $('admIsMall').checked;
         const existing = isNew ? null : getProduct(editingProductId);
         const photos = editingProductImages.slice(0, 8);
+        const description = ($('admDescription')?.value || '').trim();
 
         const prodObj = {
           id,
           title: $('admTitle').value.trim(),
+          description,
           image: photos[0],
           images: photos,
           primaryCat: $('admPrimaryCat').value,
@@ -1854,17 +1878,22 @@
 
         if (isNew) {
           state.products.unshift(prodObj);
-          showToast(`Product ${prodObj.id} uploaded (${photos.length} photos)!`);
         } else {
           const idx = state.products.findIndex((x) => x.id === editingProductId);
           if (idx !== -1) state.products[idx] = prodObj;
-          showToast(`Product ${prodObj.id} updated (${photos.length} photos)!`);
         }
 
         syncTimersFromProducts();
         saveState();
-        syncCatalogToCloud();
         renderHomeProducts();
+
+        const synced = await syncCatalogToCloud();
+        if (synced) {
+          showToast(`Product ${prodObj.id} saved & synced to cloud!`);
+        } else {
+          showToast(`Product ${prodObj.id} saved locally! Cloud sync failed - please check internet or re-save.`);
+        }
+
         editingProductId = null;
         editingProductImages = [];
         renderAdminDashboard();

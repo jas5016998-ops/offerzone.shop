@@ -1183,6 +1183,15 @@ input {
   font-size: 12.5px;
 }
 
+.pdp-description-text {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+  margin-bottom: 12px;
+  white-space: pre-line;
+  word-break: break-word;
+}
+
 .pdp-spec-list dt {
   color: var(--ink-muted);
 }
