@@ -58,6 +58,14 @@
   let homeSortOption = 'recommended';
   let homeQuickFilter = 'all';
   let homeDealCountdownSec = 19458;
+  let dynamicProductOrderMap = {};
+
+  function initDynamicProductOrder() {
+    dynamicProductOrderMap = {};
+    (state.products || []).forEach((p) => {
+      dynamicProductOrderMap[p.id] = Math.random();
+    });
+  }
   let selectedPayment = 'phonepe';
   let upiAwaitingConfirm = false;
   let draftUtr = '';
@@ -517,7 +525,13 @@
     }
 
     // Dynamic Sort
-    if (homeSortOption === 'price_asc') {
+    if (homeSortOption === 'recommended' && !q) {
+      list.sort((a, b) => {
+        const weightA = dynamicProductOrderMap[a.id] ?? 0.5;
+        const weightB = dynamicProductOrderMap[b.id] ?? 0.5;
+        return weightA - weightB;
+      });
+    } else if (homeSortOption === 'price_asc') {
       list.sort((a, b) => (a.offerPrice || a.price) - (b.offerPrice || b.price));
     } else if (homeSortOption === 'price_desc') {
       list.sort((a, b) => (b.offerPrice || b.price) - (a.offerPrice || a.price));
@@ -2853,6 +2867,7 @@
       state.subFilterActive = false;
       homeQuickFilter = 'all';
       homeSortOption = 'recommended';
+      initDynamicProductOrder();
       const chipRow = $('quickFilterRow');
       if (chipRow) {
         chipRow.querySelectorAll('.quick-chip').forEach((b) => b.classList.toggle('active', b.dataset.qf === 'all'));
@@ -2906,7 +2921,6 @@
       });
     });
 
-    initHomeBannerSlider();
     initDynamicHomeToolbar();
 
     window.addEventListener('hashchange', handleHashRoute);
@@ -2924,61 +2938,6 @@
         loadFromCloud(true);
       }
     });
-  }
-
-  let bannerSlideIdx = 0;
-  let bannerInterval = null;
-
-  function initHomeBannerSlider() {
-    const slides = document.querySelectorAll('#homeBannerSlider .home-banner-slide');
-    const dotsWrap = $('homeBannerDots');
-    if (!slides.length) return;
-
-    if (dotsWrap && !dotsWrap.children.length) {
-      dotsWrap.innerHTML = Array.from(slides).map((_, idx) => `
-        <button class="home-banner-dot ${idx === 0 ? 'active' : ''}" data-bdot="${idx}" aria-label="Slide ${idx + 1}"></button>
-      `).join('');
-
-      dotsWrap.querySelectorAll('.home-banner-dot').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          showBannerSlide(Number(btn.dataset.bdot));
-          restartBannerTimer();
-        });
-      });
-    }
-
-    slides.forEach((slide) => {
-      slide.addEventListener('click', () => {
-        const cat = slide.dataset.bannerCat;
-        if (cat) {
-          state.activePrimary = cat;
-          state.subFilterActive = false;
-          saveState();
-          renderPrimaryCategories();
-          renderSubCategories();
-          renderHomeProducts();
-          $('homeProductGrid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-      });
-    });
-
-    restartBannerTimer();
-  }
-
-  function showBannerSlide(idx) {
-    const slides = document.querySelectorAll('#homeBannerSlider .home-banner-slide');
-    const dots = document.querySelectorAll('#homeBannerDots .home-banner-dot');
-    if (!slides.length) return;
-    bannerSlideIdx = (idx + slides.length) % slides.length;
-    slides.forEach((s, k) => s.classList.toggle('active', k === bannerSlideIdx));
-    dots.forEach((d, k) => d.classList.toggle('active', k === bannerSlideIdx));
-  }
-
-  function restartBannerTimer() {
-    if (bannerInterval) clearInterval(bannerInterval);
-    bannerInterval = setInterval(() => {
-      showBannerSlide(bannerSlideIdx + 1);
-    }, 3800);
   }
 
   function initDynamicHomeToolbar() {
@@ -3077,6 +3036,7 @@
 
   // Boot app & immediately sync latest products/settings/orders from Vercel Cloud
   initMetaPixel();
+  initDynamicProductOrder();
   updateBadges();
   renderPrimaryCategories();
   renderSubCategories();
