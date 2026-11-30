@@ -2922,6 +2922,7 @@
     });
 
     initDynamicHomeToolbar();
+    initPullToRefresh();
 
     window.addEventListener('hashchange', handleHashRoute);
     window.addEventListener('storage', (e) => {
@@ -2959,6 +2960,134 @@
         homeSortOption = e.target.value;
         renderHomeProducts();
       });
+    }
+  }
+
+  // ================= MOBILE PULL-TO-REFRESH (STORE & ADMIN) =================
+  function initPullToRefresh() {
+    const ptr = $('ptrIndicator');
+    const label = $('ptrLabel');
+    const icon = ptr ? ptr.querySelector('.ptr-icon') : null;
+    if (!ptr || !label) return;
+
+    let startY = 0;
+    let currentY = 0;
+    let isPulling = false;
+    let isRefreshing = false;
+
+    function getActiveScrollTop() {
+      // Check Admin overlay
+      const adminOverlay = $('adminOverlay');
+      if (adminOverlay && !adminOverlay.classList.contains('hidden')) {
+        const adminBody = adminOverlay.querySelector('.admin-body');
+        return adminBody ? adminBody.scrollTop : 0;
+      }
+      // Check PDP overlay
+      const pdpOverlay = $('pdpOverlay');
+      if (pdpOverlay && !pdpOverlay.classList.contains('hidden')) {
+        const pdpBody = $('pdpBody');
+        return pdpBody ? pdpBody.scrollTop : 0;
+      }
+      // Check Cart overlay
+      const cartOverlay = $('cartOverlay');
+      if (cartOverlay && !cartOverlay.classList.contains('hidden')) {
+        const cartBody = $('cartBody');
+        return cartBody ? cartBody.scrollTop : 0;
+      }
+      // Default storefront scroll
+      return window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+    }
+
+    window.addEventListener('touchstart', (e) => {
+      if (isRefreshing) return;
+      if (e.touches.length !== 1) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+
+      const scrollTop = getActiveScrollTop();
+      if (scrollTop <= 2) {
+        startY = e.touches[0].clientY;
+        isPulling = true;
+      } else {
+        isPulling = false;
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchmove', (e) => {
+      if (!isPulling || isRefreshing) return;
+      if (e.touches.length !== 1) return;
+
+      currentY = e.touches[0].clientY;
+      const diff = currentY - startY;
+
+      if (diff > 8 && getActiveScrollTop() <= 2) {
+        const progress = Math.min(diff * 0.45, 85);
+        ptr.classList.add('visible');
+        ptr.style.top = `${progress - 45}px`;
+
+        if (icon) {
+          icon.style.transform = `rotate(${diff * 2.5}deg)`;
+        }
+
+        if (progress >= 45) {
+          label.textContent = 'Release to refresh';
+        } else {
+          label.textContent = 'Pull down to refresh';
+        }
+      } else if (diff <= 0) {
+        resetPtr();
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchend', async () => {
+      if (!isPulling || isRefreshing) return;
+      isPulling = false;
+
+      const diff = currentY - startY;
+      const progress = Math.min(diff * 0.45, 85);
+
+      if (progress >= 45 && diff > 0) {
+        isRefreshing = true;
+        ptr.classList.add('spinning');
+        ptr.style.top = '16px';
+        label.textContent = 'Refreshing...';
+
+        const isAdmin = !$('adminOverlay')?.classList.contains('hidden') || window.location.hash === '#admin';
+
+        try {
+          if (isAdmin) {
+            await loadFromCloud(false);
+            initDynamicProductOrder();
+            renderAdminDashboard();
+            showToast('Admin data refreshed!');
+            setTimeout(() => {
+              window.location.reload();
+            }, 300);
+          } else {
+            initDynamicProductOrder();
+            await loadFromCloud(false);
+            renderHomeProducts();
+            showToast('Store refreshed!');
+            setTimeout(() => {
+              window.location.reload();
+            }, 300);
+          }
+        } catch (_) {
+          window.location.reload();
+        } finally {
+          setTimeout(resetPtr, 800);
+        }
+      } else {
+        resetPtr();
+      }
+    });
+
+    function resetPtr() {
+      isPulling = false;
+      isRefreshing = false;
+      ptr.classList.remove('visible', 'spinning');
+      ptr.style.top = '-65px';
+      if (icon) icon.style.transform = '';
+      label.textContent = 'Pull to refresh';
     }
   }
 
