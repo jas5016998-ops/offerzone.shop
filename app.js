@@ -2998,14 +2998,24 @@
       return window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
     }
 
+    function getTouch(e) {
+      if (e.touches && e.touches.length > 0) return e.touches[0];
+      if (e.changedTouches && e.changedTouches.length > 0) return e.changedTouches[0];
+      if (e.clientY !== undefined) return e;
+      return null;
+    }
+
     window.addEventListener('touchstart', (e) => {
       if (isRefreshing) return;
-      if (e.touches.length !== 1) return;
+      const t = getTouch(e);
+      if (!t) return;
+      if (e.touches && e.touches.length > 1) return;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
 
       const scrollTop = getActiveScrollTop();
       if (scrollTop <= 2) {
-        startY = e.touches[0].clientY;
+        startY = t.clientY;
+        currentY = t.clientY;
         isPulling = true;
       } else {
         isPulling = false;
@@ -3014,9 +3024,10 @@
 
     window.addEventListener('touchmove', (e) => {
       if (!isPulling || isRefreshing) return;
-      if (e.touches.length !== 1) return;
+      const t = getTouch(e);
+      if (!t) return;
 
-      currentY = e.touches[0].clientY;
+      currentY = t.clientY;
       const diff = currentY - startY;
 
       if (diff > 8 && getActiveScrollTop() <= 2) {
