@@ -50,6 +50,7 @@
 
   let state = loadState();
   let currentPdp = null;
+  let directCheckoutItem = null;
   let pdpSelectedSize = '';
   let pdpSelectedStyle = '';
   let pdpActivePhotoIdx = 0;
@@ -276,6 +277,7 @@
   }
 
   function getTotalCartQty() {
+    if (directCheckoutItem) return directCheckoutItem.qty || 1;
     return state.cart.reduce((sum, item) => sum + item.qty, 0);
   }
 
@@ -938,6 +940,7 @@
   }
 
   function closeCartOverlay(userInitiated = false) {
+    directCheckoutItem = null;
     $('cartOverlay').classList.add('hidden');
     syncOverlayScrollLock();
     if (userInitiated) {
@@ -948,6 +951,17 @@
   }
 
   function calcCartTotals() {
+    if (directCheckoutItem && directCheckoutItem.product) {
+      const p = directCheckoutItem.product;
+      const q = directCheckoutItem.qty || 1;
+      const selling = (p.price || 0) * q;
+      const offerTotal = (p.offerPrice || p.price || 0) * q;
+      return {
+        selling,
+        offerTotal,
+        discount: Math.max(0, selling - offerTotal)
+      };
+    }
     let selling = 0;
     let offerTotal = 0;
     state.cart.forEach((item) => {
@@ -970,7 +984,7 @@
     const footer = $('cartFooter');
     const stepPill = $('checkoutStepPill');
 
-    if (state.cart.length === 0 && checkoutStep !== 4) {
+    if (!directCheckoutItem && state.cart.length === 0 && checkoutStep !== 4) {
       $('cartHeaderTitle').textContent = 'CART';
       stepPill.classList.add('hidden');
       footer.classList.add('hidden');
@@ -1070,24 +1084,24 @@
       body.innerHTML = `
         <div class="checkout-form">
           <div class="form-field">
-            <label>Full Name *</label>
-            <input type="text" id="addrName" value="${escapeHtml(draftCustomer.name || '')}" placeholder="Enter your full name" required />
+            <label>Full Name <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
+            <input type="text" id="addrName" value="${escapeHtml(draftCustomer.name || '')}" placeholder="Enter your full name" />
           </div>
           <div class="form-field">
-            <label>Mobile Number *</label>
-            <input type="tel" id="addrPhone" maxlength="13" value="${escapeHtml(draftCustomer.phone || '')}" placeholder="Enter 10-digit mobile number" required />
+            <label>Mobile Number <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
+            <input type="tel" id="addrPhone" maxlength="13" value="${escapeHtml(draftCustomer.phone || '')}" placeholder="Enter 10-digit mobile number" />
           </div>
           <div class="form-field">
-            <label>House No., Building, Road / Area *</label>
-            <textarea id="addrLine" rows="2" placeholder="Enter house no., street, landmark / area" required>${escapeHtml(draftCustomer.addressLine || '')}</textarea>
+            <label>House No., Building, Road / Area <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
+            <textarea id="addrLine" rows="2" placeholder="Enter house no., street, landmark / area">${escapeHtml(draftCustomer.addressLine || '')}</textarea>
           </div>
           <div class="form-field">
-            <label>Pincode *</label>
-            <input type="text" id="addrPin" maxlength="6" inputmode="numeric" value="${escapeHtml(draftCustomer.pin || '')}" placeholder="Enter 6-digit pincode" required />
+            <label>Pincode <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
+            <input type="text" id="addrPin" maxlength="6" inputmode="numeric" value="${escapeHtml(draftCustomer.pin || '')}" placeholder="Enter 6-digit pincode" />
           </div>
           <div class="form-field">
-            <label>City &amp; State *</label>
-            <input type="text" id="addrCity" value="${escapeHtml(draftCustomer.city || '')}" placeholder="Enter city &amp; state (e.g. Mumbai, Maharashtra)" required />
+            <label>City &amp; State <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
+            <input type="text" id="addrCity" value="${escapeHtml(draftCustomer.city || '')}" placeholder="Enter city &amp; state (e.g. Mumbai, Maharashtra)" />
           </div>
         </div>
       `;
@@ -1282,21 +1296,34 @@
         ? `${draftCustomer.city.split(',')[0].trim()} - ${draftCustomer.pin}`
         : `${state.location.city} - ${state.location.pin}`,
       paymentMethod: payLabel,
-      items: state.cart.map((it) => {
-        const p = getProduct(it.productId);
-        return {
-          productId: it.productId,
-          title: p ? p.title : it.productId,
-          image: p ? p.image : '',
-          size: it.size,
-          style: it.style,
-          qty: it.qty,
-          pricePaid: (p ? (p.offerPrice || p.price) : 0) * it.qty
-        };
-      })
+      items: directCheckoutItem
+        ? [{
+            productId: directCheckoutItem.product.id,
+            title: directCheckoutItem.product.title,
+            image: directCheckoutItem.product.image,
+            size: directCheckoutItem.size,
+            style: directCheckoutItem.style,
+            qty: directCheckoutItem.qty,
+            pricePaid: (directCheckoutItem.product.offerPrice || directCheckoutItem.product.price) * directCheckoutItem.qty
+          }]
+        : state.cart.map((it) => {
+            const p = getProduct(it.productId);
+            return {
+              productId: it.productId,
+              title: p ? p.title : it.productId,
+              image: p ? p.image : '',
+              size: it.size,
+              style: it.style,
+              qty: it.qty,
+              pricePaid: (p ? (p.offerPrice || p.price) : 0) * it.qty
+            };
+          })
     };
     state.orders.unshift(newOrder);
-    state.cart = [];
+    if (!directCheckoutItem) {
+      state.cart = [];
+    }
+    directCheckoutItem = null;
     checkoutOrderRef = '';
     draftUtr = '';
     draftCustomer = { name: '', phone: '', addressLine: '', pin: '', city: '' };
@@ -2569,14 +2596,20 @@
     $('wishlistHeaderBtn').addEventListener('click', () => openWishlistOverlay(true));
     $('wishlistBackBtn').addEventListener('click', () => closeWishlistOverlay(true));
 
-    $('cartHeaderBtn').addEventListener('click', () => openCartOverlay(1, true));
+    $('cartHeaderBtn').addEventListener('click', () => {
+      directCheckoutItem = null;
+      openCartOverlay(1, true);
+    });
     $('pdpCartBtn').addEventListener('click', () => {
+      directCheckoutItem = null;
       closePdp(false);
       openCartOverlay(1, true);
     });
 
     $('cartBackBtn').addEventListener('click', () => {
-      if (checkoutStep > 1 && checkoutStep < 4) {
+      if (directCheckoutItem && checkoutStep === 2) {
+        closeCartOverlay(true);
+      } else if (checkoutStep > 1 && checkoutStep < 4) {
         history.back();
       } else {
         closeCartOverlay(true);
@@ -2789,17 +2822,22 @@
         const addressLine = ($('addrLine')?.value || '').trim();
         const pin = ($('addrPin')?.value || '').trim();
         const cityInput = ($('addrCity')?.value || '').trim();
-        if (!name || phone.replace(/\D/g, '').length < 10 || !addressLine || !/^\d{6}$/.test(pin) || !cityInput) {
-          showToast('Please enter complete delivery address & 6-digit pincode');
-          return;
-        }
-        draftCustomer = { name, phone, addressLine, pin, city: cityInput };
-        const cityParts = cityInput.split(',').map((s) => s.trim()).filter(Boolean);
-        state.location = {
-          city: cityParts[0] || state.location.city,
-          pin,
-          state: cityParts[1] || state.location.state
+
+        draftCustomer = {
+          name: name || 'Customer',
+          phone: phone || '',
+          addressLine: addressLine || '',
+          pin: pin || state.location.pin || '400001',
+          city: cityInput || `${state.location.city || 'Mumbai'}, ${state.location.state || 'Maharashtra'}`
         };
+        if (pin && /^\d{6}$/.test(pin)) {
+          state.location.pin = pin;
+        }
+        if (cityInput) {
+          const cityParts = cityInput.split(',').map((s) => s.trim()).filter(Boolean);
+          if (cityParts[0]) state.location.city = cityParts[0];
+          if (cityParts[1]) state.location.state = cityParts[1];
+        }
         saveState();
         updateBadges();
         setCheckoutStep(3, true);
@@ -2837,9 +2875,14 @@
     });
 
     $('pdpBuyNowBtn').addEventListener('click', () => {
-      addToCart(currentPdp, pdpSelectedSize, pdpSelectedStyle);
+      directCheckoutItem = {
+        product: currentPdp,
+        size: pdpSelectedSize,
+        style: pdpSelectedStyle,
+        qty: 1
+      };
       closePdp(false);
-      openCartOverlay(1, true);
+      openCartOverlay(2, true);
     });
 
     $('searchInput').addEventListener('input', (e) => {
@@ -3108,7 +3151,10 @@
 
       function closeOverlaysExcept(target) {
         if (target !== 'pdp') $('pdpOverlay').classList.add('hidden');
-        if (target !== 'cart') $('cartOverlay').classList.add('hidden');
+        if (target !== 'cart') {
+          $('cartOverlay').classList.add('hidden');
+          directCheckoutItem = null;
+        }
         if (target !== 'wishlist') $('wishlistOverlay').classList.add('hidden');
         if (target !== 'policy') $('policyOverlay').classList.add('hidden');
         if (target !== 'admin') $('adminOverlay').classList.add('hidden');
