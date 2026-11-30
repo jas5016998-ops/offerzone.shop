@@ -21,7 +21,7 @@ window.APP_DATA = {
       enableBhim: true,
       enableWhatsapp: true,
       enableScanQr: true,
-      enableCod: true,
+      enableCod: false,
       requireUtrOnUpi: false
     }
   },

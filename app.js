@@ -1172,20 +1172,13 @@
 
           <div class="ms-pay-section-label">CASH ON DELIVERY</div>
           <div class="ms-upi-box">
-            ${payCfg.enableCod !== false ? `
-              <div class="ms-plan-row ${selectedPayment === 'cod' ? 'selected' : ''}" data-pay="cod">
-                <div class="ms-plan-left">
-                  <span class="ms-plan-radio"></span>
-                  <span class="ms-plan-title">Cash on Delivery</span>
-                </div>
-                <span style="font-size:11.5px;font-weight:700;color:var(--meesho-green);">Available</span>
+            <div class="ms-plan-row" id="codUnavailableRow" style="cursor:not-allowed;background:#FAFAFC;opacity:0.88;">
+              <div class="ms-plan-left">
+                <span class="ms-plan-radio" style="border-color:#CBD5E1;opacity:0.5;"></span>
+                <span class="ms-plan-title" style="color:#64748B;">Cash on Delivery</span>
               </div>
-            ` : `
-              <div class="ms-plan-row" style="cursor:not-allowed;opacity:0.55;">
-                <span class="ms-plan-title">Cash on Delivery</span>
-                <span style="font-size:12px;color:var(--ink-muted);">Unavailable</span>
-              </div>
-            `}
+              <span style="font-size:12px;font-weight:700;color:#DC2626;">Unavailable</span>
+            </div>
           </div>
 
           <div class="pay-price-details">
@@ -1208,6 +1201,10 @@
             renderCartOverlay();
           }
         });
+      });
+
+      $('codUnavailableRow')?.addEventListener('click', () => {
+        showToast('Cash on Delivery is currently unavailable. Please select UPI / Online payment.');
       });
 
       if (selectedPayment === 'qr_code' && upiAwaitingConfirm && $('msQrImg') && window._lastQrSrc) {
