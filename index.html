@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261130a" />
+  <link rel="stylesheet" href="styles.css?v=20261130b" />
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -102,6 +102,64 @@
 
         <!-- Sub-category Thumbnails Row -->
         <div class="sub-cats-scroll" id="subCatsRow"></div>
+
+        <!-- Dynamic Promo Banner Slider -->
+        <div class="home-banner-slider-wrap">
+          <div class="home-banner-slider" id="homeBannerSlider">
+            <div class="home-banner-slide active" data-banner-cat="trending">
+              <img src="https://shopdealindiaoff.shop/upload/homepage/banners/20261029035129_0476f04729.png" alt="Special Sale Offer" loading="eager" />
+            </div>
+            <div class="home-banner-slide" data-banner-cat="western-wear">
+              <div class="home-promo-card promo-card-pink">
+                <div class="promo-badge">⚡ FLASH SALE • 80% OFF</div>
+                <div class="promo-title">Trending Styles &amp; Ethnic Kurtis</div>
+                <div class="promo-sub">Lowest Price Guaranteed &bull; Free Delivery &bull; COD Available</div>
+                <button class="promo-btn" type="button">Explore Offers &rsaquo;</button>
+              </div>
+            </div>
+            <div class="home-banner-slide" data-banner-cat="gold">
+              <div class="home-promo-card promo-card-gold">
+                <div class="promo-badge">✨ FESTIVAL SPECIAL • EXTRA ₹100 OFF</div>
+                <div class="promo-title">Bangles, Sarees &amp; Jewellery</div>
+                <div class="promo-sub">Verified Quality &bull; Easy 7-Day Returns</div>
+                <button class="promo-btn" type="button">Shop Collection &rsaquo;</button>
+              </div>
+            </div>
+          </div>
+          <div class="home-banner-dots" id="homeBannerDots"></div>
+        </div>
+
+        <!-- Live Flash Deal Countdown Strip -->
+        <div class="home-deal-ticker" id="homeDealTicker">
+          <div class="deal-ticker-left">
+            <span class="deal-flame">🔥</span>
+            <strong>Deal of the Day</strong>
+            <span class="deal-timer-text" id="homeDealCountdown">⏱ 05h : 24m : 18s</span>
+          </div>
+          <div class="deal-ticker-right">
+            <span class="deal-count-pill" id="homeProdCountBadge">8 Products</span>
+          </div>
+        </div>
+
+        <!-- Dynamic Quick Filter & Sort Toolbar -->
+        <div class="home-dynamic-toolbar">
+          <div class="quick-filter-scroll" id="quickFilterRow">
+            <button class="quick-chip active" data-qf="all">All</button>
+            <button class="quick-chip" data-qf="under299">Under ₹299</button>
+            <button class="quick-chip" data-qf="under499">Under ₹499</button>
+            <button class="quick-chip" data-qf="mall">⚡ Mall Verified</button>
+            <button class="quick-chip" data-qf="top_rated">⭐ 4+ Rated</button>
+          </div>
+          <div class="sort-select-wrap">
+            <select id="homeSortSelect" class="home-sort-dropdown" aria-label="Sort products">
+              <option value="recommended">Sort: Popular</option>
+              <option value="price_asc">Price: Low to High</option>
+              <option value="price_desc">Price: High to Low</option>
+              <option value="discount">Highest Discount</option>
+              <option value="rating">Top Rated</option>
+            </select>
+          </div>
+        </div>
 
         <!-- Active Filter Info Bar (visible only when searching or filtering) -->
         <div class="active-filter-bar hidden" id="activeFilterBar">
@@ -381,7 +439,7 @@
 
   </div>
 
-  <script src="data.js?v=20261130a"></script>
-  <script src="app.js?v=20261130a"></script>
+  <script src="data.js?v=20261130b"></script>
+  <script src="app.js?v=20261130b"></script>
 </body>
 </html>

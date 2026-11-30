@@ -54,6 +54,10 @@
   let pdpSelectedStyle = '';
   let pdpActivePhotoIdx = 0;
   let checkoutStep = 1;
+  let isSyncingHash = false;
+  let homeSortOption = 'recommended';
+  let homeQuickFilter = 'all';
+  let homeDealCountdownSec = 19458;
   let selectedPayment = 'phonepe';
   let upiAwaitingConfirm = false;
   let draftUtr = '';
@@ -500,6 +504,29 @@
         list = list.filter((p) => p.subCat === state.activeSub);
       }
     }
+
+    // Dynamic Quick Filter
+    if (homeQuickFilter === 'under299') {
+      list = list.filter((p) => (p.offerPrice || p.price) <= 299);
+    } else if (homeQuickFilter === 'under499') {
+      list = list.filter((p) => (p.offerPrice || p.price) <= 499);
+    } else if (homeQuickFilter === 'mall') {
+      list = list.filter((p) => p.isMall);
+    } else if (homeQuickFilter === 'top_rated') {
+      list = list.filter((p) => parseFloat(p.rating || '4.0') >= 4.3);
+    }
+
+    // Dynamic Sort
+    if (homeSortOption === 'price_asc') {
+      list.sort((a, b) => (a.offerPrice || a.price) - (b.offerPrice || b.price));
+    } else if (homeSortOption === 'price_desc') {
+      list.sort((a, b) => (b.offerPrice || b.price) - (a.offerPrice || a.price));
+    } else if (homeSortOption === 'discount') {
+      list.sort((a, b) => (b.discountPct || 0) - (a.discountPct || 0));
+    } else if (homeSortOption === 'rating') {
+      list.sort((a, b) => parseFloat(b.rating || '0') - parseFloat(a.rating || '0'));
+    }
+
     return list;
   }
 
@@ -509,8 +536,12 @@
     const filterBar = $('activeFilterBar');
     const list = getFilteredHomeProducts();
 
+    if ($('homeProdCountBadge')) {
+      $('homeProdCountBadge').textContent = `${list.length} Items`;
+    }
+
     const hasSearch = state.searchQuery.trim().length > 0;
-    const hasFilter = hasSearch || state.activePrimary !== 'for-you' || state.subFilterActive;
+    const hasFilter = hasSearch || state.activePrimary !== 'for-you' || state.subFilterActive || homeQuickFilter !== 'all';
 
     if (hasFilter) {
       filterBar.classList.remove('hidden');
@@ -523,6 +554,15 @@
       if (state.subFilterActive) {
         const sObj = DATA.subCategories.find((c) => c.id === state.activeSub);
         if (sObj) parts.push(sObj.label);
+      }
+      if (homeQuickFilter !== 'all') {
+        const qfLabels = {
+          under299: 'Under ₹299',
+          under499: 'Under ₹499',
+          mall: 'Mall Verified',
+          top_rated: '4+ Rated'
+        };
+        if (qfLabels[homeQuickFilter]) parts.push(qfLabels[homeQuickFilter]);
       }
       $('activeFilterText').textContent = `${parts.join(' • ')} (${list.length})`;
     } else {
@@ -557,7 +597,7 @@
   }
 
   // ================= TAB SWITCHING =================
-  function switchTab(tab) {
+  function switchTab(tab, updateHash = true) {
     state.activeTab = tab;
     document.querySelectorAll('.tab-view').forEach((v) => v.classList.add('hidden'));
     $(`view-${tab}`).classList.remove('hidden');
@@ -573,6 +613,17 @@
     if (tab === 'videos') renderVideosTab();
     if (tab === 'orders') renderOrdersTab();
     window.scrollTo({ top: 0, behavior: 'instant' });
+
+    if (updateHash && !isSyncingHash) {
+      const targetHash = tab === 'home' ? '' : `#tab=${tab}`;
+      if (window.location.hash !== targetHash) {
+        if (targetHash === '') {
+          history.pushState(null, '', window.location.pathname + window.location.search);
+        } else {
+          location.hash = targetHash;
+        }
+      }
+    }
   }
 
   function renderCategoriesTab() {
@@ -692,7 +743,7 @@
   }
 
   // ================= PRODUCT DETAIL OVERLAY (SIZE, STYLE & 1-8 GALLERY) =================
-  function openPdp(pid) {
+  function openPdp(pid, updateHash = true) {
     const p = getProduct(pid);
     if (!p) return;
     currentPdp = p;
@@ -705,6 +756,10 @@
     $('pdpOverlay').classList.remove('hidden');
     syncOverlayScrollLock();
 
+    if (updateHash && !isSyncingHash) {
+      location.hash = `#pdp=${encodeURIComponent(pid)}`;
+    }
+
     trackFbEvent('ViewContent', {
       content_ids: [p.id],
       content_name: p.title,
@@ -712,6 +767,16 @@
       value: p.offerPrice || p.price,
       currency: 'INR'
     });
+  }
+
+  function closePdp(userInitiated = false) {
+    $('pdpOverlay').classList.add('hidden');
+    syncOverlayScrollLock();
+    if (userInitiated) {
+      if (window.location.hash.startsWith('#pdp=')) {
+        history.back();
+      }
+    }
   }
 
   function renderPdpBody() {
@@ -839,11 +904,33 @@
   }
 
   // ================= CART & CHECKOUT =================
-  function openCartOverlay(startStep = 1) {
+  function openCartOverlay(startStep = 1, updateHash = true) {
     checkoutStep = startStep;
     renderCartOverlay();
     $('cartOverlay').classList.remove('hidden');
     syncOverlayScrollLock();
+
+    if (updateHash && !isSyncingHash) {
+      location.hash = `#cart=${startStep}`;
+    }
+  }
+
+  function setCheckoutStep(step, updateHash = true) {
+    checkoutStep = step;
+    renderCartOverlay();
+    if (updateHash && !isSyncingHash) {
+      location.hash = `#cart=${step}`;
+    }
+  }
+
+  function closeCartOverlay(userInitiated = false) {
+    $('cartOverlay').classList.add('hidden');
+    syncOverlayScrollLock();
+    if (userInitiated) {
+      if (window.location.hash.startsWith('#cart=')) {
+        history.back();
+      }
+    }
   }
 
   function calcCartTotals() {
@@ -1217,6 +1304,25 @@
   }
 
   // ================= WISHLIST OVERLAY =================
+  function openWishlistOverlay(updateHash = true) {
+    renderWishlistOverlay();
+    $('wishlistOverlay').classList.remove('hidden');
+    syncOverlayScrollLock();
+    if (updateHash && !isSyncingHash) {
+      location.hash = '#wishlist';
+    }
+  }
+
+  function closeWishlistOverlay(userInitiated = false) {
+    $('wishlistOverlay').classList.add('hidden');
+    syncOverlayScrollLock();
+    if (userInitiated) {
+      if (window.location.hash === '#wishlist') {
+        history.back();
+      }
+    }
+  }
+
   function renderWishlistOverlay() {
     const body = $('wishlistBody');
     const items = state.wishlist.map(getProduct).filter(Boolean);
@@ -1235,7 +1341,7 @@
   }
 
   // ================= LEGAL / POLICY PAGES (FB ADS COMPLIANCE) =================
-  function openPolicyPage(type) {
+  function openPolicyPage(type, updateHash = true) {
     const s = state.settings;
     const titles = {
       about: `About ${s.storeName}`,
@@ -1315,6 +1421,20 @@
     $('policyBody').innerHTML = contentMap[type] || contentMap.about;
     $('policyOverlay').classList.remove('hidden');
     syncOverlayScrollLock();
+
+    if (updateHash && !isSyncingHash) {
+      location.hash = `#policy=${type}`;
+    }
+  }
+
+  function closePolicyOverlay(userInitiated = false) {
+    $('policyOverlay').classList.add('hidden');
+    syncOverlayScrollLock();
+    if (userInitiated) {
+      if (window.location.hash.startsWith('#policy=')) {
+        history.back();
+      }
+    }
   }
 
   // ================= ADMIN DASHBOARD (PRODUCT UPLOAD, EDIT, DELETE, ORDERS, FB ADS) =================
@@ -2256,14 +2376,23 @@
   }
 
   // ================= BOTTOM SHEETS (Location, Refer, Voice, Camera, Profile) =================
-  function openSheet(title, htmlContent) {
+  function openSheet(title, htmlContent, sheetName = '') {
     $('sheetTitle').textContent = title;
     $('sheetContent').innerHTML = htmlContent;
     $('sheetBackdrop').classList.remove('hidden');
+
+    if (sheetName && !isSyncingHash) {
+      location.hash = `#sheet=${sheetName}`;
+    }
   }
 
-  function closeSheet() {
+  function closeSheet(userInitiated = false) {
     $('sheetBackdrop').classList.add('hidden');
+    if (userInitiated) {
+      if (window.location.hash.startsWith('#sheet=')) {
+        history.back();
+      }
+    }
   }
 
   function openLocationSheet() {
@@ -2284,7 +2413,7 @@
           </button>
         `).join('')}
       </div>
-    `);
+    `, 'location');
 
     $('applyPinBtn').addEventListener('click', () => {
       const pin = $('customPinInput').value.trim();
@@ -2327,7 +2456,7 @@
         </div>
         <button class="pdp-btn-solid" id="copyReferBtn" style="width:100%;">Copy Referral Code</button>
       </div>
-    `);
+    `, 'refer');
     $('copyReferBtn').addEventListener('click', () => {
       navigator.clipboard?.writeText('OFFERZONEE100').catch(() => {});
       showToast('Referral code OFFERZONEE100 copied!');
@@ -2350,7 +2479,7 @@
           <button class="size-chip" data-vq="Flats">White Flats</button>
         </div>
       </div>
-    `);
+    `, 'voice');
     $('sheetContent').querySelectorAll('[data-vq]').forEach((btn) => {
       btn.addEventListener('click', () => {
         $('searchInput').value = btn.dataset.vq;
@@ -2382,7 +2511,7 @@
           <span>Kurti Set</span>
         </button>
       </div>
-    `);
+    `, 'camera');
     $('sheetContent').querySelectorAll('[data-camq]').forEach((btn) => {
       btn.addEventListener('click', () => {
         $('searchInput').value = btn.dataset.camq;
@@ -2409,7 +2538,7 @@
         <button class="pay-option" id="profWishlistBtn"><span>❤️ My Wishlist (${state.wishlist.length})</span><span>›</span></button>
         <button class="pay-option" id="profReferBtn"><span>🎁 Refer and Earn ₹100</span><span>›</span></button>
       </div>
-    `);
+    `, 'profile');
     $('profOrdersBtn').addEventListener('click', () => { closeSheet(); switchTab('orders'); });
     $('profWishlistBtn').addEventListener('click', () => {
       closeSheet();
@@ -2426,29 +2555,20 @@
     $('referBtn').addEventListener('click', openReferSheet);
     $('locationBtn').addEventListener('click', openLocationSheet);
 
-    $('wishlistHeaderBtn').addEventListener('click', () => {
-      renderWishlistOverlay();
-      $('wishlistOverlay').classList.remove('hidden');
-      syncOverlayScrollLock();
-    });
-    $('wishlistBackBtn').addEventListener('click', () => {
-      $('wishlistOverlay').classList.add('hidden');
-      syncOverlayScrollLock();
-    });
+    $('wishlistHeaderBtn').addEventListener('click', () => openWishlistOverlay(true));
+    $('wishlistBackBtn').addEventListener('click', () => closeWishlistOverlay(true));
 
-    $('cartHeaderBtn').addEventListener('click', () => openCartOverlay(1));
+    $('cartHeaderBtn').addEventListener('click', () => openCartOverlay(1, true));
     $('pdpCartBtn').addEventListener('click', () => {
-      $('pdpOverlay').classList.add('hidden');
-      openCartOverlay(1);
+      closePdp(false);
+      openCartOverlay(1, true);
     });
 
     $('cartBackBtn').addEventListener('click', () => {
       if (checkoutStep > 1 && checkoutStep < 4) {
-        checkoutStep -= 1;
-        renderCartOverlay();
+        history.back();
       } else {
-        $('cartOverlay').classList.add('hidden');
-        syncOverlayScrollLock();
+        closeCartOverlay(true);
       }
     });
 
@@ -2650,9 +2770,8 @@
 
     $('cartContinueBtn').addEventListener('click', () => {
       if (checkoutStep === 1) {
-        checkoutStep = 2;
         trackFbEvent('InitiateCheckout', { value: calcCartTotals().offerTotal, currency: 'INR' });
-        renderCartOverlay();
+        setCheckoutStep(2, true);
       } else if (checkoutStep === 2) {
         const name = ($('addrName')?.value || '').trim();
         const phone = ($('addrPhone')?.value || '').trim();
@@ -2672,8 +2791,7 @@
         };
         saveState();
         updateBadges();
-        checkoutStep = 3;
-        renderCartOverlay();
+        setCheckoutStep(3, true);
       } else if (checkoutStep === 3) {
         if (selectedPayment === 'cod') {
           draftUtr = '';
@@ -2699,10 +2817,7 @@
       return !!payCfg.requireUtrOnUpi && !!$('utrInput');
     }
 
-    $('pdpBackBtn').addEventListener('click', () => {
-      $('pdpOverlay').classList.add('hidden');
-      syncOverlayScrollLock();
-    });
+    $('pdpBackBtn').addEventListener('click', () => closePdp(true));
     $('pdpShareBtn').addEventListener('click', () => showToast(`Shared ${currentPdp.id} link!`));
 
     $('pdpAddToCartBtn').addEventListener('click', () => {
@@ -2712,14 +2827,14 @@
 
     $('pdpBuyNowBtn').addEventListener('click', () => {
       addToCart(currentPdp, pdpSelectedSize, pdpSelectedStyle);
-      $('pdpOverlay').classList.add('hidden');
-      openCartOverlay(1);
+      closePdp(false);
+      openCartOverlay(1, true);
     });
 
     $('searchInput').addEventListener('input', (e) => {
       state.searchQuery = e.target.value;
       $('searchClearBtn').classList.toggle('hidden', !state.searchQuery);
-      if (state.activeTab !== 'home') switchTab('home');
+      if (state.activeTab !== 'home') switchTab('home', true);
       renderHomeProducts();
     });
 
@@ -2736,6 +2851,13 @@
       state.activePrimary = 'for-you';
       state.activeSub = 'face-wash';
       state.subFilterActive = false;
+      homeQuickFilter = 'all';
+      homeSortOption = 'recommended';
+      const chipRow = $('quickFilterRow');
+      if (chipRow) {
+        chipRow.querySelectorAll('.quick-chip').forEach((b) => b.classList.toggle('active', b.dataset.qf === 'all'));
+      }
+      if ($('homeSortSelect')) $('homeSortSelect').value = 'recommended';
       $('searchClearBtn').classList.add('hidden');
       saveState();
       renderPrimaryCategories();
@@ -2750,26 +2872,26 @@
     $('floatingMicBtn').addEventListener('click', openVoiceSearchSheet);
     $('cameraSearchBtn').addEventListener('click', openCameraSearchSheet);
 
-    $('sheetCloseBtn').addEventListener('click', closeSheet);
+    $('sheetCloseBtn').addEventListener('click', () => closeSheet(true));
     $('sheetBackdrop').addEventListener('click', (e) => {
-      if (e.target === $('sheetBackdrop')) closeSheet();
+      if (e.target === $('sheetBackdrop')) closeSheet(true);
     });
 
     document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab, true));
     });
 
     // Legal Footer & Policy Overlay
     document.querySelectorAll('[data-policy]').forEach((btn) => {
-      btn.addEventListener('click', () => openPolicyPage(btn.dataset.policy));
+      btn.addEventListener('click', () => openPolicyPage(btn.dataset.policy, true));
     });
-    $('policyBackBtn').addEventListener('click', () => {
-      $('policyOverlay').classList.add('hidden');
-      syncOverlayScrollLock();
-    });
+    $('policyBackBtn').addEventListener('click', () => closePolicyOverlay(true));
 
     // Admin Dashboard Triggers (Direct #admin route only; hidden from storefront UI)
-    $('adminBackBtn').addEventListener('click', closeAdminDashboard);
+    $('adminBackBtn').addEventListener('click', () => {
+      closeAdminDashboard();
+      if (window.location.hash === '#admin') history.back();
+    });
     $('adminQuickUploadBtn').addEventListener('click', () => {
       adminTab = 'products';
       startNewProductForm();
@@ -2783,6 +2905,9 @@
         renderAdminDashboard();
       });
     });
+
+    initHomeBannerSlider();
+    initDynamicHomeToolbar();
 
     window.addEventListener('hashchange', handleHashRoute);
     window.addEventListener('storage', (e) => {
@@ -2801,12 +2926,139 @@
     });
   }
 
+  let bannerSlideIdx = 0;
+  let bannerInterval = null;
+
+  function initHomeBannerSlider() {
+    const slides = document.querySelectorAll('#homeBannerSlider .home-banner-slide');
+    const dotsWrap = $('homeBannerDots');
+    if (!slides.length) return;
+
+    if (dotsWrap && !dotsWrap.children.length) {
+      dotsWrap.innerHTML = Array.from(slides).map((_, idx) => `
+        <button class="home-banner-dot ${idx === 0 ? 'active' : ''}" data-bdot="${idx}" aria-label="Slide ${idx + 1}"></button>
+      `).join('');
+
+      dotsWrap.querySelectorAll('.home-banner-dot').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          showBannerSlide(Number(btn.dataset.bdot));
+          restartBannerTimer();
+        });
+      });
+    }
+
+    slides.forEach((slide) => {
+      slide.addEventListener('click', () => {
+        const cat = slide.dataset.bannerCat;
+        if (cat) {
+          state.activePrimary = cat;
+          state.subFilterActive = false;
+          saveState();
+          renderPrimaryCategories();
+          renderSubCategories();
+          renderHomeProducts();
+          $('homeProductGrid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    });
+
+    restartBannerTimer();
+  }
+
+  function showBannerSlide(idx) {
+    const slides = document.querySelectorAll('#homeBannerSlider .home-banner-slide');
+    const dots = document.querySelectorAll('#homeBannerDots .home-banner-dot');
+    if (!slides.length) return;
+    bannerSlideIdx = (idx + slides.length) % slides.length;
+    slides.forEach((s, k) => s.classList.toggle('active', k === bannerSlideIdx));
+    dots.forEach((d, k) => d.classList.toggle('active', k === bannerSlideIdx));
+  }
+
+  function restartBannerTimer() {
+    if (bannerInterval) clearInterval(bannerInterval);
+    bannerInterval = setInterval(() => {
+      showBannerSlide(bannerSlideIdx + 1);
+    }, 3800);
+  }
+
+  function initDynamicHomeToolbar() {
+    const chipRow = $('quickFilterRow');
+    if (chipRow) {
+      chipRow.querySelectorAll('.quick-chip').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          chipRow.querySelectorAll('.quick-chip').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          homeQuickFilter = btn.dataset.qf || 'all';
+          renderHomeProducts();
+        });
+      });
+    }
+
+    const sortSel = $('homeSortSelect');
+    if (sortSel) {
+      sortSel.addEventListener('change', (e) => {
+        homeSortOption = e.target.value;
+        renderHomeProducts();
+      });
+    }
+  }
+
   function handleHashRoute() {
-    const h = window.location.hash.replace('#', '').toLowerCase();
-    if (h === 'admin') {
-      openAdminDashboard('overview');
-    } else if (['privacy', 'terms', 'refund', 'shipping', 'contact', 'about'].includes(h)) {
-      openPolicyPage(h);
+    if (isSyncingHash) return;
+    isSyncingHash = true;
+    try {
+      const raw = window.location.hash || '';
+      const h = raw.replace(/^#/, '');
+
+      function closeOverlaysExcept(target) {
+        if (target !== 'pdp') $('pdpOverlay').classList.add('hidden');
+        if (target !== 'cart') $('cartOverlay').classList.add('hidden');
+        if (target !== 'wishlist') $('wishlistOverlay').classList.add('hidden');
+        if (target !== 'policy') $('policyOverlay').classList.add('hidden');
+        if (target !== 'admin') $('adminOverlay').classList.add('hidden');
+        if (target !== 'sheet') $('sheetBackdrop').classList.add('hidden');
+        syncOverlayScrollLock();
+      }
+
+      if (!h || h === 'home') {
+        closeOverlaysExcept(null);
+        if (state.activeTab !== 'home') switchTab('home', false);
+      } else if (h.startsWith('tab=')) {
+        const tab = h.split('=')[1] || 'home';
+        closeOverlaysExcept(null);
+        switchTab(tab, false);
+      } else if (h.startsWith('pdp=')) {
+        const pid = decodeURIComponent(h.split('=')[1] || '');
+        closeOverlaysExcept('pdp');
+        openPdp(pid, false);
+      } else if (h.startsWith('cart=')) {
+        const step = parseInt(h.split('=')[1], 10) || 1;
+        closeOverlaysExcept('cart');
+        openCartOverlay(step, false);
+      } else if (h === 'wishlist') {
+        closeOverlaysExcept('wishlist');
+        openWishlistOverlay(false);
+      } else if (h.startsWith('policy=')) {
+        const type = h.split('=')[1] || 'about';
+        closeOverlaysExcept('policy');
+        openPolicyPage(type, false);
+      } else if (['privacy', 'terms', 'refund', 'shipping', 'contact', 'about'].includes(h)) {
+        closeOverlaysExcept('policy');
+        openPolicyPage(h, false);
+      } else if (h.startsWith('sheet=')) {
+        const s = h.split('=')[1];
+        closeOverlaysExcept('sheet');
+        if (s === 'location') openLocationSheet();
+        else if (s === 'refer') openReferSheet();
+        else if (s === 'voice') openVoiceSearchSheet();
+        else if (s === 'camera') openCameraSearchSheet();
+        else if (s === 'profile') openProfileSheet();
+      } else if (h === 'admin') {
+        closeOverlaysExcept('admin');
+        openAdminDashboard(adminTab || 'overview');
+      }
+    } finally {
+      isSyncingHash = false;
     }
   }
 
@@ -2818,6 +3070,9 @@
         el.textContent = `⏱ ${formatTimer(timers[pid])}`;
       });
     });
+    if (homeDealCountdownSec > 0) homeDealCountdownSec -= 1;
+    const tickerEl = $('homeDealCountdown');
+    if (tickerEl) tickerEl.textContent = `⏱ ${formatTimer(homeDealCountdownSec)}`;
   }, 1000);
 
   // Boot app & immediately sync latest products/settings/orders from Vercel Cloud

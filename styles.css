@@ -458,6 +458,228 @@ input {
   color: var(--ink-primary);
 }
 
+/* ================= DYNAMIC HOME PROMO SLIDER & TOOLBAR ================= */
+.home-banner-slider-wrap {
+  padding: 8px 10px 4px;
+  background: #FFFFFF;
+}
+
+.home-banner-slider {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #F3E8F3;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.home-banner-slide {
+  display: none;
+  width: 100%;
+  cursor: pointer;
+}
+
+.home-banner-slide.active {
+  display: block;
+  animation: bannerFade 0.3s ease-in-out;
+}
+
+@keyframes bannerFade {
+  from { opacity: 0.65; transform: scale(0.99); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.home-banner-slide img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2.3 / 1;
+  object-fit: cover;
+  border-radius: 14px;
+}
+
+.home-promo-card {
+  padding: 16px 14px;
+  border-radius: 14px;
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 110px;
+  justify-content: center;
+}
+
+.promo-card-pink {
+  background: linear-gradient(135deg, #9F2089 0%, #D81B60 100%);
+}
+
+.promo-card-gold {
+  background: linear-gradient(135deg, #2B1D12 0%, #8D5B18 50%, #C4973B 100%);
+}
+
+.promo-badge {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #FFE57F;
+}
+
+.promo-title {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.promo-sub {
+  font-size: 11px;
+  opacity: 0.92;
+  margin-bottom: 4px;
+}
+
+.promo-btn {
+  align-self: flex-start;
+  background: #FFFFFF;
+  color: #172337;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: none;
+}
+
+.home-banner-dots {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 0 2px;
+}
+
+.home-banner-dot {
+  width: 18px;
+  height: 4px;
+  border-radius: 999px;
+  background: #E0E0EC;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.home-banner-dot.active {
+  background: var(--meesho-purple);
+  width: 28px;
+}
+
+/* Deal Ticker */
+.home-deal-ticker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: linear-gradient(90deg, #FFF0F5 0%, #FFF8E1 100%);
+  border-top: 1px solid #FFE4E8;
+  border-bottom: 1px solid #FFE4E8;
+  font-size: 12px;
+}
+
+.deal-ticker-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #880E4F;
+  font-weight: 600;
+}
+
+.deal-flame {
+  font-size: 14px;
+  animation: flamePulse 1.2s infinite ease-in-out;
+}
+
+@keyframes flamePulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.2); }
+}
+
+.deal-timer-text {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #C2185B;
+  background: #FFFFFF;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid #FFCDD2;
+}
+
+.deal-count-pill {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  background: #FFFFFF;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #ECECF4;
+}
+
+/* Toolbar: quick filters & sorting */
+.home-dynamic-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #EFEFF6;
+}
+
+.quick-filter-scroll {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.quick-filter-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.quick-chip {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 999px;
+  background: #F4F4F8;
+  color: var(--ink-secondary);
+  border: 1px solid #E4E4EE;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.quick-chip.active {
+  background: #FDF3FA;
+  color: var(--meesho-purple);
+  border-color: var(--meesho-purple);
+  font-weight: 700;
+}
+
+.sort-select-wrap {
+  flex-shrink: 0;
+}
+
+.home-sort-dropdown {
+  padding: 5px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 8px;
+  background: #F8F8FC;
+  border: 1px solid #DCDCED;
+  color: var(--ink-primary);
+  outline: none;
+  cursor: pointer;
+}
+
 /* Active filter notice */
 .active-filter-bar {
   display: flex;
