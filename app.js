@@ -51,6 +51,7 @@
   let state = loadState();
   let currentPdp = null;
   let directCheckoutItem = null;
+  let selectedDeliveryMethod = 'standard';
   let pdpSelectedSize = '';
   let pdpSelectedStyle = '';
   let pdpActivePhotoIdx = 0;
@@ -356,6 +357,10 @@
     $('pdpCartBadge').textContent = count;
     $('cartBadge').classList.toggle('hidden', count === 0);
     $('pdpCartBadge').classList.toggle('hidden', count === 0);
+    if ($('coCartBadge')) {
+      $('coCartBadge').textContent = count;
+      $('coCartBadge').classList.toggle('hidden', count === 0);
+    }
 
     const wCount = state.wishlist.length;
     $('wishlistBadge').textContent = wCount;
@@ -958,30 +963,51 @@
   }
 
   function calcCartTotals() {
+    const shipping = selectedDeliveryMethod === 'nextday' ? 49 : 0;
     if (directCheckoutItem && directCheckoutItem.product) {
       const p = directCheckoutItem.product;
       const q = directCheckoutItem.qty || 1;
-      const selling = (p.price || 0) * q;
-      const offerTotal = (p.offerPrice || p.price || 0) * q;
+      const selling = Number(p.price || 0) * q;
+      const mrpTotal = Number(p.mrp || p.price || 0) * q;
+      const orderTotal = selling + shipping;
       return {
         selling,
-        offerTotal,
-        discount: Math.max(0, selling - offerTotal)
+        mrpTotal,
+        shipping,
+        orderTotal,
+        offerTotal: orderTotal,
+        discount: Math.max(0, mrpTotal - selling)
       };
     }
     let selling = 0;
-    let offerTotal = 0;
+    let mrpTotal = 0;
     state.cart.forEach((item) => {
       const p = getProduct(item.productId);
       if (!p) return;
-      selling += p.price * item.qty;
-      offerTotal += (p.offerPrice || p.price) * item.qty;
+      selling += Number(p.price || 0) * item.qty;
+      mrpTotal += Number(p.mrp || p.price || 0) * item.qty;
     });
+    const orderTotal = selling + (state.cart.length ? shipping : 0);
     return {
       selling,
-      offerTotal,
-      discount: Math.max(0, selling - offerTotal)
+      mrpTotal,
+      shipping: state.cart.length ? shipping : 0,
+      orderTotal,
+      offerTotal: orderTotal,
+      discount: Math.max(0, mrpTotal - selling)
     };
+  }
+
+  function buildCheckoutStepperHtml(step) {
+    const cls = (n) => (step === n ? 'active' : (step > n ? 'done' : ''));
+    return `
+      <div class="co-step-bar">
+        <div class="co-step ${cls(1)}"><div class="co-step-dot">1</div><span class="co-step-lbl">Cart</span></div>
+        <div class="co-step ${cls(2)}"><div class="co-step-dot">2</div><span class="co-step-lbl">Address</span></div>
+        <div class="co-step ${cls(3)}"><div class="co-step-dot">3</div><span class="co-step-lbl">Payment</span></div>
+        <div class="co-step ${cls(4)}"><div class="co-step-dot">4</div><span class="co-step-lbl">Summary</span></div>
+      </div>
+    `;
   }
 
   let draftCustomer = { name: '', phone: '', addressLine: '', pin: '', city: '' };
@@ -990,10 +1016,14 @@
     const body = $('cartBody');
     const footer = $('cartFooter');
     const stepPill = $('checkoutStepPill');
+    const coWishBtn = $('coWishlistBtn');
+    const coCartBtn = $('coCartBtn');
 
     if (!directCheckoutItem && state.cart.length === 0 && checkoutStep !== 4) {
-      $('cartHeaderTitle').textContent = 'CART';
+      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">Offer Zonee</span>';
       stepPill.classList.add('hidden');
+      if (coWishBtn) coWishBtn.classList.remove('hidden');
+      if (coCartBtn) coCartBtn.classList.remove('hidden');
       footer.classList.add('hidden');
       body.innerHTML = `
         <div class="empty-state">
@@ -1010,116 +1040,188 @@
       return;
     }
 
-    stepPill.classList.remove('hidden');
     const totals = calcCartTotals();
 
     if (checkoutStep === 1) {
-      $('cartHeaderTitle').textContent = `CART (${getTotalCartQty()})`;
-      stepPill.textContent = 'Step 1 of 3';
+      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">Offer Zonee</span>';
+      stepPill.classList.add('hidden');
+      if (coWishBtn) coWishBtn.classList.remove('hidden');
+      if (coCartBtn) coCartBtn.classList.remove('hidden');
       footer.classList.remove('hidden');
-      $('cartFooterTotal').textContent = `₹${totals.offerTotal}`;
+      $('cartFooterTotal').textContent = `₹${totals.orderTotal.toFixed(2)}`;
       $('cartContinueBtn').textContent = 'Continue';
 
+      const activeItems = directCheckoutItem && directCheckoutItem.product
+        ? [{ product: directCheckoutItem.product, qty: directCheckoutItem.qty || 1, isDirect: true, idx: 0 }]
+        : state.cart.map((it, idx) => ({ product: getProduct(it.productId), qty: it.qty, isDirect: false, idx })).filter((x) => x.product);
+
       body.innerHTML = `
-        <div class="location-bar" style="margin-bottom:6px;">
-          <span>Delivering to <strong>${escapeHtml(state.location.city)} - ${escapeHtml(state.location.pin)}</strong></span>
-        </div>
-        ${state.cart.map((item, idx) => {
-          const p = getProduct(item.productId);
-          if (!p) return '';
-          return `
-            <div class="cart-item-card">
-              <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" />
-              <div class="cart-item-info">
-                <h4>${escapeHtml(p.title)}</h4>
-                <div class="cart-item-meta">Size: <strong>${escapeHtml(item.size)}</strong> &bull; Style: ${escapeHtml(item.style)}</div>
-                <div class="product-price-row">
-                  <span class="price-now" style="font-size:15px;">₹${p.offerPrice || p.price}</span>
-                  <span class="price-mrp">₹${p.price}</span>
-                  <span class="price-off">Special Offer</span>
-                </div>
-                <div class="qty-row">
-                  <div class="qty-box">
-                    <button data-qty-dec="${idx}">-</button>
-                    <span>${item.qty}</span>
-                    <button data-qty-inc="${idx}">+</button>
+        ${buildCheckoutStepperHtml(1)}
+        <div class="co-section-card">
+          <div class="co-cart-title">Cart</div>
+          ${activeItems.map((entry) => {
+            const p = entry.product;
+            const unitSelling = Number(p.price || 0);
+            const unitMrp = Number(p.mrp || 0);
+            const rowPrice = (unitSelling * entry.qty).toFixed(2);
+            const rowMrp = unitMrp > unitSelling ? (unitMrp * entry.qty).toFixed(2) : '';
+            return `
+              <div class="co-item-row">
+                <img class="co-item-img" src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" />
+                <div class="co-item-details">
+                  <div class="co-item-top">
+                    <div class="co-item-name">${escapeHtml(p.title)}</div>
+                    <button class="co-delete-btn" data-remove-idx="${entry.idx}" data-direct="${entry.isDirect ? '1' : '0'}" aria-label="Remove item">
+                      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#bbb" stroke-width="2">
+                        <polyline points="3 6 5 6 21 6"></polyline>
+                        <path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"></path>
+                        <path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4h6v2"></path>
+                      </svg>
+                    </button>
                   </div>
-                  <button class="remove-link" data-remove="${idx}">REMOVE</button>
+                  <div class="co-item-price-row">
+                    <span class="co-price-now">₹${rowPrice}</span>
+                    ${rowMrp ? `<span class="co-price-old">₹${rowMrp}</span>` : ''}
+                  </div>
+                  <div class="co-qty-row">
+                    <button type="button" class="co-qty-btn" data-qty-dec="${entry.idx}" data-direct="${entry.isDirect ? '1' : '0'}">−</button>
+                    <span class="co-qty-val">${entry.qty}</span>
+                    <button type="button" class="co-qty-btn" data-qty-inc="${entry.idx}" data-direct="${entry.isDirect ? '1' : '0'}">+</button>
+                  </div>
                 </div>
               </div>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="co-section-card">
+          <div class="co-delivery-title">Delivery Options</div>
+          <div class="co-delivery-option ${selectedDeliveryMethod === 'standard' ? 'selected' : ''}" data-delivery="standard">
+            <div class="co-radio-circle"><div class="co-radio-dot"></div></div>
+            <div class="co-delivery-info">
+              <div class="co-delivery-name">Standard Delivery</div>
+              <div class="co-delivery-sub">Delivery in 4 to 5 days</div>
             </div>
-          `;
-        }).join('')}
-        <div class="pdp-section">
-          <div class="pdp-option-title">Price Details (${getTotalCartQty()} Items)</div>
-          <dl class="pdp-spec-list">
-            <dt>Total Product Price</dt><dd>₹${totals.selling}</dd>
-            <dt>Special Offer Discount</dt><dd style="color:var(--meesho-green);">- ₹${totals.discount}</dd>
-            <dt>Delivery Charges</dt><dd style="color:var(--meesho-green);">FREE</dd>
-            <dt style="font-weight:700;color:var(--ink-primary);">Order Total</dt><dd style="font-weight:800;">₹${totals.offerTotal}</dd>
-          </dl>
+            <div class="co-delivery-price co-free-val">FREE</div>
+          </div>
+          <div class="co-delivery-option ${selectedDeliveryMethod === 'nextday' ? 'selected' : ''}" data-delivery="nextday">
+            <div class="co-radio-circle"><div class="co-radio-dot"></div></div>
+            <div class="co-delivery-info">
+              <div class="co-delivery-name">Next Day Delivery</div>
+              <div class="co-delivery-sub">Fast delivery by tomorrow</div>
+            </div>
+            <div class="co-delivery-price">₹49</div>
+          </div>
+        </div>
+
+        <div class="co-section-card">
+          <div class="co-summary-row"><span class="label">Total Product Price:</span><span class="val">₹${totals.selling.toFixed(2)}</span></div>
+          <div class="co-summary-divider"></div>
+          <div class="co-summary-row"><span class="label">Shipping:</span>${totals.shipping > 0 ? `<span class="val">₹${totals.shipping.toFixed(2)}</span>` : '<span class="co-free-val">FREE</span>'}</div>
+          <div class="co-summary-divider"></div>
+          <div class="co-summary-row total"><span class="label">Order Total :</span><span class="val">₹${totals.orderTotal.toFixed(2)}</span></div>
+        </div>
+
+        <div class="co-safety-card">
+          <img alt="Your Safety, Our Priority" class="co-safety-img" src="assets/safety-priority.jpg?v=20261201e" />
         </div>
       `;
 
       body.querySelectorAll('[data-qty-inc]').forEach((b) => {
         b.addEventListener('click', () => {
-          state.cart[Number(b.dataset.qtyInc)].qty += 1;
-          saveState(); updateBadges(); renderCartOverlay();
+          if (b.dataset.direct === '1' && directCheckoutItem) {
+            directCheckoutItem.qty = (directCheckoutItem.qty || 1) + 1;
+          } else {
+            state.cart[Number(b.dataset.qtyInc)].qty += 1;
+            saveState();
+          }
+          updateBadges(); renderCartOverlay();
         });
       });
       body.querySelectorAll('[data-qty-dec]').forEach((b) => {
         b.addEventListener('click', () => {
-          const idx = Number(b.dataset.qtyDec);
-          if (state.cart[idx].qty > 1) state.cart[idx].qty -= 1;
-          else state.cart.splice(idx, 1);
+          if (b.dataset.direct === '1' && directCheckoutItem) {
+            if ((directCheckoutItem.qty || 1) > 1) {
+              directCheckoutItem.qty -= 1;
+            } else {
+              closeCartOverlay(true);
+              return;
+            }
+          } else {
+            const idx = Number(b.dataset.qtyDec);
+            if (state.cart[idx].qty > 1) state.cart[idx].qty -= 1;
+            else state.cart.splice(idx, 1);
+            saveState();
+          }
+          updateBadges(); renderCartOverlay();
+        });
+      });
+      body.querySelectorAll('[data-remove-idx]').forEach((b) => {
+        b.addEventListener('click', () => {
+          if (b.dataset.direct === '1') {
+            closeCartOverlay(true);
+            return;
+          }
+          state.cart.splice(Number(b.dataset.removeIdx), 1);
           saveState(); updateBadges(); renderCartOverlay();
         });
       });
-      body.querySelectorAll('[data-remove]').forEach((b) => {
-        b.addEventListener('click', () => {
-          state.cart.splice(Number(b.dataset.remove), 1);
-          saveState(); updateBadges(); renderCartOverlay();
+      body.querySelectorAll('.co-delivery-option[data-delivery]').forEach((opt) => {
+        opt.addEventListener('click', () => {
+          if (selectedDeliveryMethod !== opt.dataset.delivery) {
+            selectedDeliveryMethod = opt.dataset.delivery;
+            renderCartOverlay();
+          }
         });
       });
     } else if (checkoutStep === 2) {
-      $('cartHeaderTitle').textContent = 'DELIVERY ADDRESS';
-      stepPill.textContent = 'Step 2 of 3';
+      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">Offer Zonee</span>';
+      stepPill.classList.add('hidden');
+      if (coWishBtn) coWishBtn.classList.remove('hidden');
+      if (coCartBtn) coCartBtn.classList.remove('hidden');
       footer.classList.remove('hidden');
-      $('cartFooterTotal').textContent = `₹${totals.offerTotal}`;
+      $('cartFooterTotal').textContent = `₹${totals.orderTotal.toFixed(2)}`;
       $('cartContinueBtn').textContent = 'Save & Continue';
 
       body.innerHTML = `
-        <div class="checkout-form">
-          <div class="form-field">
-            <label>Full Name <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
-            <input type="text" id="addrName" value="${escapeHtml(draftCustomer.name || '')}" placeholder="Enter your full name" />
-          </div>
-          <div class="form-field">
-            <label>Mobile Number <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
-            <input type="tel" id="addrPhone" maxlength="13" value="${escapeHtml(draftCustomer.phone || '')}" placeholder="Enter 10-digit mobile number" />
-          </div>
-          <div class="form-field">
-            <label>House No., Building, Road / Area <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
-            <textarea id="addrLine" rows="2" placeholder="Enter house no., street, landmark / area">${escapeHtml(draftCustomer.addressLine || '')}</textarea>
-          </div>
-          <div class="form-field">
-            <label>Pincode <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
-            <input type="text" id="addrPin" maxlength="6" inputmode="numeric" value="${escapeHtml(draftCustomer.pin || '')}" placeholder="Enter 6-digit pincode" />
-          </div>
-          <div class="form-field">
-            <label>City &amp; State <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
-            <input type="text" id="addrCity" value="${escapeHtml(draftCustomer.city || '')}" placeholder="Enter city &amp; state (e.g. Mumbai, Maharashtra)" />
+        ${buildCheckoutStepperHtml(2)}
+        <div class="co-section-card">
+          <div class="co-cart-title">Delivery Address</div>
+          <div class="checkout-form" style="padding:0;">
+            <div class="form-field">
+              <label>Full Name <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
+              <input type="text" id="addrName" value="${escapeHtml(draftCustomer.name || '')}" placeholder="Enter your full name" />
+            </div>
+            <div class="form-field">
+              <label>Mobile Number <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
+              <input type="tel" id="addrPhone" maxlength="13" value="${escapeHtml(draftCustomer.phone || '')}" placeholder="Enter 10-digit mobile number" />
+            </div>
+            <div class="form-field">
+              <label>House No., Building, Road / Area <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
+              <textarea id="addrLine" rows="2" placeholder="Enter house no., street, landmark / area">${escapeHtml(draftCustomer.addressLine || '')}</textarea>
+            </div>
+            <div class="form-field">
+              <label>Pincode <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
+              <input type="text" id="addrPin" maxlength="6" inputmode="numeric" value="${escapeHtml(draftCustomer.pin || '')}" placeholder="Enter 6-digit pincode" />
+            </div>
+            <div class="form-field">
+              <label>City &amp; State <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
+              <input type="text" id="addrCity" value="${escapeHtml(draftCustomer.city || '')}" placeholder="Enter city &amp; state (e.g. Mumbai, Maharashtra)" />
+            </div>
           </div>
         </div>
       `;
     } else if (checkoutStep === 3) {
       $('cartHeaderTitle').textContent = 'Payment';
+      stepPill.classList.remove('hidden');
       stepPill.innerHTML = '<span class="ms-safe-pill">🛡️ 100% SAFE</span>';
+      if (coWishBtn) coWishBtn.classList.add('hidden');
+      if (coCartBtn) coCartBtn.classList.add('hidden');
       footer.classList.remove('hidden');
 
       const payCfg = state.settings.payment || DATA.defaultSettings.payment;
       const orderRef = getCheckoutOrderRef();
-      const amount = totals.offerTotal;
+      const amount = totals.orderTotal;
 
       const enabledList = [];
       if (payCfg.enableGpay !== false) enabledList.push('gpay');
@@ -1133,7 +1235,7 @@
         selectedPayment = enabledList[0];
       }
 
-      $('cartFooterTotal').textContent = `₹${amount}`;
+      $('cartFooterTotal').textContent = `₹${amount.toFixed(2)}`;
       $('cartContinueBtn').textContent = selectedPayment === 'cod'
         ? 'Place Order'
         : 'Pay Now';
@@ -1148,6 +1250,7 @@
       ].filter((m) => m.enabled);
 
       body.innerHTML = `
+        ${buildCheckoutStepperHtml(3)}
         <div class="ms-pay-wrap">
           <div class="ms-pay-heading">Select Payment Method</div>
           <div class="ms-pay-section-label">PAY ONLINE</div>
@@ -1204,11 +1307,10 @@
 
           <div class="pay-price-details">
             <div style="font-size:14.5px;font-weight:800;color:var(--ink-primary);margin-bottom:7px;">Price Details (${directCheckoutItem ? (directCheckoutItem.qty || 1) : getTotalCartQty()} Items)</div>
-            <div class="pay-price-row"><span>Total Product Price</span><span>₹${totals.selling}</span></div>
-            <div class="pay-price-row"><span>Total Discounts</span><span style="color:var(--meesho-green);font-weight:700;">- ₹${totals.discount}</span></div>
-            <div class="pay-price-row"><span>Delivery Charges</span><span style="color:var(--meesho-green);font-weight:700;">FREE</span></div>
+            <div class="pay-price-row"><span>Total Product Price</span><span>₹${totals.selling.toFixed(2)}</span></div>
+            <div class="pay-price-row"><span>Delivery Charges</span>${totals.shipping > 0 ? `<span>₹${totals.shipping.toFixed(2)}</span>` : '<span style="color:var(--meesho-green);font-weight:700;">FREE</span>'}</div>
             <div class="pay-price-row" style="border-top:1px dashed #CBD5E1;margin-top:6px;padding-top:8px;font-size:15px;font-weight:800;color:var(--ink-primary);">
-              <span>Order Total</span><span>₹${amount}</span>
+              <span>Order Total</span><span>₹${amount.toFixed(2)}</span>
             </div>
           </div>
         </div>
@@ -1249,20 +1351,26 @@
       $('confirmUpiOrderBtn')?.addEventListener('click', submitPaidOrder);
       $('confirmQrOrderBtn')?.addEventListener('click', submitPaidOrder);
     } else if (checkoutStep === 4) {
-      $('cartHeaderTitle').textContent = 'ORDER CONFIRMED';
+      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">Offer Zonee</span>';
       stepPill.classList.add('hidden');
+      if (coWishBtn) coWishBtn.classList.add('hidden');
+      if (coCartBtn) coCartBtn.classList.add('hidden');
       footer.classList.add('hidden');
 
       const latest = state.orders[0];
       body.innerHTML = `
-        <div class="empty-state" style="padding-top:44px;">
-          <div class="empty-emoji">🎉</div>
-          <h3 style="font-size:18px;color:var(--meesho-green);">Order Placed Successfully!</h3>
-          <p style="margin-top:8px;">Order ID: <strong>#${escapeHtml(latest.orderId)}</strong></p>
-          <p>Delivering to <strong>${escapeHtml(latest.deliveryTo)}</strong></p>
-          <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;">
-            <button class="btn-primary-sm" id="viewOrdersAfterPay">View My Orders</button>
-            <button class="size-chip" id="continueShopAfterPay">Continue Shopping</button>
+        ${buildCheckoutStepperHtml(4)}
+        <div class="co-section-card">
+          <div class="empty-state" style="padding:26px 12px;">
+            <div class="empty-emoji">🎉</div>
+            <h3 style="font-size:18px;color:var(--meesho-green);">Order Placed Successfully!</h3>
+            <p style="margin-top:8px;">Order ID: <strong>#${escapeHtml(latest.orderId)}</strong></p>
+            <p>Delivering to <strong>${escapeHtml(latest.deliveryTo)}</strong></p>
+            <p style="margin-top:4px;font-size:13px;color:var(--ink-secondary);">Total Paid: <strong>₹${Number(latest.totalAmount || totals.orderTotal).toFixed(2)}</strong></p>
+            <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;">
+              <button class="btn-primary-sm" id="viewOrdersAfterPay">View My Orders</button>
+              <button class="size-chip" id="continueShopAfterPay">Continue Shopping</button>
+            </div>
           </div>
         </div>
       `;
@@ -1302,6 +1410,9 @@
       deliveryTo: draftCustomer.city && draftCustomer.pin
         ? `${draftCustomer.city.split(',')[0].trim()} - ${draftCustomer.pin}`
         : `${state.location.city} - ${state.location.pin}`,
+      deliveryOption: selectedDeliveryMethod === 'nextday' ? 'Next Day Delivery (₹49)' : 'Standard Delivery (FREE)',
+      shippingFee: totals.shipping,
+      totalAmount: totals.orderTotal,
       paymentMethod: payLabel,
       items: directCheckoutItem
         ? [{
@@ -1311,7 +1422,7 @@
             size: directCheckoutItem.size,
             style: directCheckoutItem.style,
             qty: directCheckoutItem.qty,
-            pricePaid: (directCheckoutItem.product.offerPrice || directCheckoutItem.product.price) * directCheckoutItem.qty
+            pricePaid: Number(directCheckoutItem.product.price || 0) * directCheckoutItem.qty
           }]
         : state.cart.map((it) => {
             const p = getProduct(it.productId);
@@ -1322,7 +1433,7 @@
               size: it.size,
               style: it.style,
               qty: it.qty,
-              pricePaid: (p ? (p.offerPrice || p.price) : 0) * it.qty
+              pricePaid: (p ? Number(p.price || 0) : 0) * it.qty
             };
           })
     };
@@ -1331,6 +1442,7 @@
       state.cart = [];
     }
     directCheckoutItem = null;
+    selectedDeliveryMethod = 'standard';
     checkoutOrderRef = '';
     draftUtr = '';
     draftCustomer = { name: '', phone: '', addressLine: '', pin: '', city: '' };
@@ -2605,18 +2717,29 @@
 
     $('cartHeaderBtn').addEventListener('click', () => {
       directCheckoutItem = null;
+      selectedDeliveryMethod = 'standard';
       openCartOverlay(1, true);
     });
     $('pdpCartBtn').addEventListener('click', () => {
       directCheckoutItem = null;
+      selectedDeliveryMethod = 'standard';
       closePdp(false);
       openCartOverlay(1, true);
     });
 
+    $('coWishlistBtn')?.addEventListener('click', () => {
+      closeCartOverlay(false);
+      openWishlistOverlay(true);
+    });
+
+    $('coCartBtn')?.addEventListener('click', () => {
+      directCheckoutItem = null;
+      selectedDeliveryMethod = 'standard';
+      openCartOverlay(1, true);
+    });
+
     $('cartBackBtn').addEventListener('click', () => {
-      if (directCheckoutItem && checkoutStep === 2) {
-        closeCartOverlay(true);
-      } else if (checkoutStep > 1 && checkoutStep < 4) {
+      if (checkoutStep > 1 && checkoutStep < 4) {
         history.back();
       } else {
         closeCartOverlay(true);
@@ -2888,8 +3011,9 @@
         style: pdpSelectedStyle,
         qty: 1
       };
+      selectedDeliveryMethod = 'standard';
       closePdp(false);
-      openCartOverlay(2, true);
+      openCartOverlay(1, true);
     });
 
     $('searchInput').addEventListener('input', (e) => {
