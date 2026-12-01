@@ -1284,7 +1284,6 @@
               <img id="msQrImg" src="" alt="UPI Payment QR" />
               <div style="font-size:11.5px;color:var(--ink-muted);margin-bottom:8px;">OrderNo: ${escapeHtml(orderRef)} &bull; ₹${amount}</div>
               ${payCfg.requireUtrOnUpi ? `<input type="text" id="utrInput" class="admin-input" style="margin-bottom:8px;" value="${escapeHtml(draftUtr)}" placeholder="Enter 12-digit UTR / Ref No. *" />` : ''}
-              <button type="button" class="pdp-btn-solid" id="confirmQrOrderBtn" style="width:100%;">I Have Paid ₹${amount} — Confirm Order</button>
             </div>
           ` : ''}
 
@@ -1337,19 +1336,6 @@
       $('utrInput')?.addEventListener('input', (e) => {
         draftUtr = e.target.value;
       });
-
-      function submitPaidOrder() {
-        const utr = ($('utrInput')?.value || '').trim();
-        if (payCfg.requireUtrOnUpi && utr.length < 6) {
-          showToast('Please enter valid UTR / Transaction ID');
-          return;
-        }
-        draftUtr = utr;
-        placeOrder();
-      }
-
-      $('confirmUpiOrderBtn')?.addEventListener('click', submitPaidOrder);
-      $('confirmQrOrderBtn')?.addEventListener('click', submitPaidOrder);
     } else if (checkoutStep === 4) {
       $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">Offer Zonee</span>';
       stepPill.classList.add('hidden');
