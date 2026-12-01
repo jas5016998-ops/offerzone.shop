@@ -934,6 +934,33 @@ input {
   font-weight: 500;
 }
 
+.trusted-badge {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding-right: 5px;
+  padding-left: 1px;
+  background: #FFE7FB;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.trusted-shield-svg {
+  margin-left: -3px;
+  margin-right: 2px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.trusted-text {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #9F2089;
+  line-height: 1;
+  letter-spacing: 0.1px;
+}
+
 /* ================= FLOATING VOICE ASSISTANT BUTTON ================= */
 .floating-mic-btn {
   position: fixed;

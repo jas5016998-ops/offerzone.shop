@@ -474,6 +474,14 @@
           <div class="rating-row">
             <span class="rating-pill">${escapeHtml(p.rating || '4.2')} ★</span>
             <span class="rating-count">(${escapeHtml(p.ratingCount || '120')})</span>
+            <span class="trusted-badge" title="Trusted Quality">
+              <svg class="trusted-shield-svg" width="15" height="18" viewBox="0 0 18 21" fill="none" aria-hidden="true">
+                <path d="M16.5 3.24 9.03.06a.75.75 0 0 0-.59 0L.97 3.24a.78.78 0 0 0-.47.72v6.36c0 5.32 3.14 7.61 7.95 9.62a.75.75 0 0 0 .57 0c4.81-2.01 7.95-4.3 7.95-9.62V3.96a.78.78 0 0 0-.47-.72Z" fill="#FFE7FB"/>
+                <path d="M15.75 3.89 9 1.02a.67.67 0 0 0-.53 0L1.72 3.89a.71.71 0 0 0-.42.65v5.75c0 4.81 2.84 6.87 7.18 8.69a.68.68 0 0 0 .52 0c4.34-1.82 7.18-3.88 7.18-8.69V4.55a.71.71 0 0 0-.43-.66Z" fill="#60014A"/>
+                <path d="M5.4 10.3l2.35 2.4 4.85-5.1" stroke="#FF9D00" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span class="trusted-text">Trusted</span>
+            </span>
           </div>
         </div>
       </article>
