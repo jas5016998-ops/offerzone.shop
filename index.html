@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261201a" />
+  <link rel="stylesheet" href="styles.css?v=20261201c" />
 </head>
 <body>
   <!-- Global Pull-To-Refresh Indicator for Mobile Browsers -->
@@ -118,6 +118,79 @@
 
         <!-- Sub-category Thumbnails Row -->
         <div class="sub-cats-scroll" id="subCatsRow"></div>
+
+        <!-- Promotional Banner Carousel, Offer Marquee & Trust Strip -->
+        <section class="home-promo" id="homePromoSection">
+          <div class="banner-carousel-wrapper" id="homeBannerCarousel">
+            <div class="carousel-inner" id="homeBannerTrack">
+              <div class="carousel-item active">
+                <img src="assets/banner-1.jpg?v=20261201c" alt="Maha Festive Sale - Up to 70% off" class="banner-slide-img" />
+              </div>
+              <div class="carousel-item">
+                <img src="assets/banner-2.jpg?v=20261201c" alt="Mega Blockbuster Sale - Up to 80% off" class="banner-slide-img" />
+              </div>
+              <div class="carousel-item">
+                <img src="assets/banner-3.jpg?v=20261201c" alt="Super Saver Sale - Saal Ke Sabse Kam Daam" class="banner-slide-img" />
+              </div>
+            </div>
+            <div class="carousel-dots" id="homeBannerDots">
+              <button type="button" class="carousel-dot active" data-slide="0" aria-label="Slide 1"></button>
+              <button type="button" class="carousel-dot" data-slide="1" aria-label="Slide 2"></button>
+              <button type="button" class="carousel-dot" data-slide="2" aria-label="Slide 3"></button>
+            </div>
+          </div>
+
+          <div class="purple-offer-strip">
+            <div class="marquee-inner">
+              <span>Buy 2 Get 1 Free (Add 3 item to cart)</span>
+              <span>Buy 2 Get 1 Free (Add 3 item to cart)</span>
+              <span>Buy 2 Get 1 Free (Add 3 item to cart)</span>
+              <span>Buy 2 Get 1 Free (Add 3 item to cart)</span>
+              <span>Buy 2 Get 1 Free (Add 3 item to cart)</span>
+              <span>Buy 2 Get 1 Free (Add 3 item to cart)</span>
+            </div>
+          </div>
+
+          <div class="promo-benefit-strip">
+            <div class="promo-benefit-item">
+              <span class="promo-benefit-icon" aria-hidden="true">
+                <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+                  <path d="M18 5a13 13 0 1 1-11.26 6.5" stroke="#7A0B5E" stroke-width="2.6" stroke-linecap="round"/>
+                  <path d="M4.5 7.5 6.4 12.2l4.7-1.6" stroke="#7A0B5E" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  <rect x="11.5" y="12.5" width="13" height="11" rx="2" fill="#F9B115"/>
+                  <path d="M16 12.5v4.5l2-1.2 2 1.2v-4.5" fill="#FFF3CC"/>
+                  <path d="M11.5 16h13" stroke="#E08E00" stroke-width="1" opacity="0.5"/>
+                </svg>
+              </span>
+              <span class="promo-benefit-text">Easy returns<br/>&amp; refunds</span>
+            </div>
+
+            <div class="promo-benefit-item">
+              <span class="promo-benefit-icon" aria-hidden="true">
+                <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+                  <rect x="13" y="6" width="14" height="17" rx="2" transform="rotate(14 13 6)" fill="#F9B115"/>
+                  <rect x="15.5" y="8.5" width="9" height="12" rx="1" transform="rotate(14 15.5 8.5)" stroke="#D97706" stroke-width="1.2"/>
+                  <text x="17" y="18.5" fill="#7A0B5E" font-size="8.5" font-weight="800" font-family="Arial, sans-serif" transform="rotate(14 17 18.5)">₹</text>
+                  <path d="M7.5 23.5c0-3 1.2-6.5 2.5-8 .7-.8 2-.5 2.2.6l.6 4.4 2.4-2.1c.9-.8 2.2-.2 2.2 1 0 .7-.4 1.4-1 1.9l-2.3 2.1v4.6c0 1.4-1.1 2.5-2.5 2.5h-1.6c-1.4 0-2.5-1.1-2.5-2.5v-4.5z" fill="#7A0B5E"/>
+                </svg>
+              </span>
+              <span class="promo-benefit-text">Cash on<br/>delivery</span>
+            </div>
+
+            <div class="promo-benefit-item">
+              <span class="promo-benefit-icon" aria-hidden="true">
+                <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+                  <circle cx="18" cy="18" r="12.5" fill="#7A0B5E"/>
+                  <path d="M12.5 13h6.5m-6.5 3.2h6.5m-4.2-3.2c1.8 0 3 1 3 2.7 0 1.8-1.4 2.9-3.4 2.9h-1.8l4.4 5.4" stroke="#F9B115" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M22.8 11.5v9.8m-2.7-2.6 2.7 2.8 2.7-2.8" stroke="#F9B115" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </span>
+              <span class="promo-benefit-text">Lowest<br/>price</span>
+            </div>
+
+            <span class="promo-tc-note">*T&amp;C apply</span>
+          </div>
+        </section>
 
         <!-- Live Flash Deal Countdown Strip -->
         <div class="home-deal-ticker" id="homeDealTicker">
@@ -409,7 +482,7 @@
 
   </div>
 
-  <script src="data.js?v=20261201a"></script>
-  <script src="app.js?v=20261201a"></script>
+  <script src="data.js?v=20261201c"></script>
+  <script src="app.js?v=20261201c"></script>
 </body>
 </html>

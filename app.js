@@ -2961,6 +2961,7 @@
     });
 
     initDynamicHomeToolbar();
+    initHomeBannerCarousel();
     initPullToRefresh();
 
     window.addEventListener('hashchange', handleHashRoute);
@@ -3000,6 +3001,59 @@
         renderHomeProducts();
       });
     }
+  }
+
+  function initHomeBannerCarousel() {
+    const wrapper = $('homeBannerCarousel');
+    const track = $('homeBannerTrack');
+    const dotsWrap = $('homeBannerDots');
+    if (!wrapper || !track || !dotsWrap) return;
+
+    const slides = track.querySelectorAll('.carousel-item');
+    const dots = dotsWrap.querySelectorAll('.carousel-dot');
+    const total = slides.length;
+    if (total === 0) return;
+
+    let currentIdx = 0;
+    let timerId = null;
+    let touchStartX = 0;
+
+    function goToSlide(idx) {
+      currentIdx = ((idx % total) + total) % total;
+      track.style.transform = `translateX(-${currentIdx * 100}%)`;
+      slides.forEach((s, i) => s.classList.toggle('active', i === currentIdx));
+      dots.forEach((d, i) => d.classList.toggle('active', i === currentIdx));
+    }
+
+    function restartTimer() {
+      if (timerId) clearInterval(timerId);
+      timerId = setInterval(() => goToSlide(currentIdx + 1), 3500);
+    }
+
+    dots.forEach((dot) => {
+      dot.addEventListener('click', () => {
+        const idx = parseInt(dot.dataset.slide, 10) || 0;
+        goToSlide(idx);
+        restartTimer();
+      });
+    });
+
+    wrapper.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches[0]) touchStartX = e.touches[0].clientX;
+    }, { passive: true });
+
+    wrapper.addEventListener('touchend', (e) => {
+      if (!touchStartX || !e.changedTouches || !e.changedTouches[0]) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      touchStartX = 0;
+      if (Math.abs(dx) > 40) {
+        goToSlide(dx < 0 ? currentIdx + 1 : currentIdx - 1);
+        restartTimer();
+      }
+    }, { passive: true });
+
+    goToSlide(0);
+    restartTimer();
   }
 
   // ================= MOBILE PULL-TO-REFRESH (STORE & ADMIN) =================

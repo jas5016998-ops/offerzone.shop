@@ -458,6 +458,155 @@ input {
   color: var(--ink-primary);
 }
 
+/* ================= HOME PROMO: 3-BANNER SLIDER, MARQUEE & BENEFIT STRIP ================= */
+.home-promo {
+  width: 100%;
+  overflow: hidden;
+  line-height: 0;
+  background: #FFFFFF;
+}
+
+.banner-carousel-wrapper {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  line-height: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.carousel-inner {
+  display: flex;
+  width: 100%;
+  transition: transform 0.45s cubic-bezier(0.25, 0.8, 0.25, 1);
+  will-change: transform;
+}
+
+.carousel-item {
+  flex: 0 0 100%;
+  width: 100%;
+  line-height: 0;
+}
+
+.banner-slide-img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.carousel-dots {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.4);
+  padding: 4px 10px;
+  border-radius: 20px;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.carousel-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.55);
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: width 0.3s ease, background-color 0.3s ease;
+}
+
+.carousel-dot.active {
+  width: 18px;
+  background-color: #FFFFFF;
+}
+
+.purple-offer-strip {
+  background: rgb(128, 0, 93);
+  color: #FFFFFF;
+  overflow: hidden;
+  white-space: nowrap;
+  padding: 10px 0;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.3px;
+  display: flex;
+  width: 100%;
+  line-height: 1.2;
+}
+
+.marquee-inner {
+  display: flex;
+  width: max-content;
+  animation: seamless-marquee 14s linear infinite;
+  will-change: transform;
+}
+
+.marquee-inner span {
+  padding-right: 50px;
+  display: inline-block;
+}
+
+@keyframes seamless-marquee {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+
+.promo-benefit-strip {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 4px;
+  background: #FDF4E6;
+  padding: 10px 8px 12px;
+  line-height: 1.2;
+}
+
+.promo-benefit-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.promo-benefit-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.promo-benefit-text {
+  font-size: 11px;
+  font-weight: 700;
+  color: #5C0646;
+  line-height: 1.18;
+  text-align: left;
+}
+
+.promo-tc-note {
+  position: absolute;
+  right: 6px;
+  bottom: 2px;
+  font-size: 8px;
+  font-weight: 500;
+  color: #7D6E63;
+  line-height: 1;
+}
+
 /* ================= DYNAMIC HOME TOOLBAR & DEAL TICKER ================= */
 /* Deal Ticker */
 .home-deal-ticker {
