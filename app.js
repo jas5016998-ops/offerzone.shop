@@ -1224,24 +1224,24 @@
           <div class="co-cart-title">Delivery Address</div>
           <div class="checkout-form" style="padding:0;">
             <div class="form-field">
-              <label>Full Name <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
-              <input type="text" id="addrName" value="${escapeHtml(draftCustomer.name || '')}" placeholder="Enter your full name" />
+              <label>Full Name *</label>
+              <input type="text" id="addrName" value="${escapeHtml(draftCustomer.name || '')}" placeholder="Enter your full name" required />
             </div>
             <div class="form-field">
-              <label>Mobile Number <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
-              <input type="tel" id="addrPhone" maxlength="13" value="${escapeHtml(draftCustomer.phone || '')}" placeholder="Enter 10-digit mobile number" />
+              <label>Mobile Number *</label>
+              <input type="tel" id="addrPhone" maxlength="13" value="${escapeHtml(draftCustomer.phone || '')}" placeholder="Enter 10-digit mobile number" required />
             </div>
             <div class="form-field">
-              <label>House No., Building, Road / Area <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
-              <textarea id="addrLine" rows="2" placeholder="Enter house no., street, landmark / area">${escapeHtml(draftCustomer.addressLine || '')}</textarea>
+              <label>House No., Building, Road / Area *</label>
+              <textarea id="addrLine" rows="2" placeholder="Enter house no., street, landmark / area" required>${escapeHtml(draftCustomer.addressLine || '')}</textarea>
             </div>
             <div class="form-field">
-              <label>Pincode <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
-              <input type="text" id="addrPin" maxlength="6" inputmode="numeric" value="${escapeHtml(draftCustomer.pin || '')}" placeholder="Enter 6-digit pincode" />
+              <label>Pincode *</label>
+              <input type="text" id="addrPin" maxlength="6" inputmode="numeric" value="${escapeHtml(draftCustomer.pin || '')}" placeholder="Enter 6-digit pincode" required />
             </div>
             <div class="form-field">
-              <label>City &amp; State <span style="font-weight:400;color:var(--ink-muted);font-size:11px;">(Optional)</span></label>
-              <input type="text" id="addrCity" value="${escapeHtml(draftCustomer.city || '')}" placeholder="Enter city &amp; state (e.g. Mumbai, Maharashtra)" />
+              <label>City &amp; State *</label>
+              <input type="text" id="addrCity" value="${escapeHtml(draftCustomer.city || '')}" placeholder="Enter city &amp; state (e.g. Mumbai, Maharashtra)" required />
             </div>
           </div>
         </div>
@@ -1330,12 +1330,14 @@
 
           <div class="ms-pay-section-label">CASH ON DELIVERY</div>
           <div class="ms-upi-box">
-            <div class="ms-plan-row" id="codUnavailableRow" style="cursor:not-allowed;background:#FAFAFC;opacity:0.88;">
-              <div class="ms-plan-left">
-                <span class="ms-plan-radio" style="border-color:#CBD5E1;opacity:0.5;"></span>
-                <span class="ms-plan-title" style="color:#64748B;">Cash on Delivery</span>
+            <div class="ms-plan-row" id="codUnavailableRow" style="cursor:not-allowed;background:#FAFAFC;opacity:0.92;align-items:center;">
+              <div class="ms-plan-left" style="align-items:flex-start;">
+                <span class="ms-plan-radio" style="border-color:#CBD5E1;opacity:0.5;margin-top:2px;"></span>
+                <div>
+                  <div class="ms-plan-title" style="color:#64748B;">Cash on Delivery</div>
+                  <div style="font-size:11.5px;color:#DC2626;font-weight:600;margin-top:2px;">Cash on Delivery is not available for this address</div>
+                </div>
               </div>
-              <span style="font-size:12px;font-weight:700;color:#DC2626;">Unavailable</span>
             </div>
           </div>
 
@@ -1361,7 +1363,7 @@
       });
 
       $('codUnavailableRow')?.addEventListener('click', () => {
-        showToast('Cash on Delivery is currently unavailable. Please select UPI / Online payment.');
+        showToast('Cash on Delivery is not available for this address. Please pay via UPI.');
       });
 
       if (selectedPayment === 'qr_code' && upiAwaitingConfirm && $('msQrImg') && window._lastQrSrc) {
@@ -3173,21 +3175,17 @@
         const pin = ($('addrPin')?.value || '').trim();
         const cityInput = ($('addrCity')?.value || '').trim();
 
-        draftCustomer = {
-          name: name || 'Customer',
-          phone: phone || '',
-          addressLine: addressLine || '',
-          pin: pin || state.location.pin || '400001',
-          city: cityInput || `${state.location.city || 'Mumbai'}, ${state.location.state || 'Maharashtra'}`
+        if (!name || phone.replace(/\D/g, '').length < 10 || !addressLine || !/^\d{6}$/.test(pin) || !cityInput) {
+          showToast('Please enter complete delivery address & 6-digit pincode');
+          return;
+        }
+        draftCustomer = { name, phone, addressLine, pin, city: cityInput };
+        const cityParts = cityInput.split(',').map((s) => s.trim()).filter(Boolean);
+        state.location = {
+          city: cityParts[0] || state.location.city,
+          pin,
+          state: cityParts[1] || state.location.state
         };
-        if (pin && /^\d{6}$/.test(pin)) {
-          state.location.pin = pin;
-        }
-        if (cityInput) {
-          const cityParts = cityInput.split(',').map((s) => s.trim()).filter(Boolean);
-          if (cityParts[0]) state.location.city = cityParts[0];
-          if (cityParts[1]) state.location.state = cityParts[1];
-        }
         saveState();
         updateBadges();
         setCheckoutStep(3, true);
