@@ -3188,7 +3188,27 @@
     });
 
     document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.tab, true));
+      btn.addEventListener('click', () => {
+        const targetTab = btn.dataset.tab;
+        if (targetTab !== 'home') {
+          if (state.searchQuery || state.activePrimary !== 'for-you' || state.subFilterActive) {
+            state.searchQuery = '';
+            if ($('searchInput')) $('searchInput').value = '';
+            $('searchClearBtn')?.classList.add('hidden');
+            state.activePrimary = 'for-you';
+            state.subFilterActive = false;
+            saveState();
+            renderPrimaryCategories();
+            renderSubCategories();
+          }
+          switchTab('home', true);
+          renderHomeProducts();
+          const grid = $('homeProductGrid');
+          if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+        switchTab('home', true);
+      });
     });
 
     // Legal Footer & Policy Overlay
@@ -3475,9 +3495,9 @@
         closeOverlaysExcept(null);
         if (state.activeTab !== 'home') switchTab('home', false);
       } else if (h.startsWith('tab=')) {
-        const tab = h.split('=')[1] || 'home';
         closeOverlaysExcept(null);
-        switchTab(tab, false);
+        switchTab('home', false);
+        renderHomeProducts();
       } else if (h.startsWith('pdp=')) {
         const pid = decodeURIComponent(h.split('=')[1] || '');
         closeOverlaysExcept('pdp');
