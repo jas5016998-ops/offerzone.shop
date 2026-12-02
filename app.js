@@ -383,7 +383,9 @@
     $('wishlistBadge').textContent = wCount;
     $('wishlistBadge').classList.toggle('hidden', wCount === 0);
 
-    $('locationLabel').textContent = `${state.location.city} - ${state.location.pin}`;
+    if ($('locationLabel')) {
+      $('locationLabel').textContent = `${state.location.city} - ${state.location.pin}`;
+    }
     renderStoreFooterMeta();
   }
 
@@ -2856,9 +2858,9 @@
       if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
-    $('profileBtn').addEventListener('click', openProfileSheet);
-    $('referBtn').addEventListener('click', openReferSheet);
-    $('locationBtn').addEventListener('click', openLocationSheet);
+    $('profileBtn')?.addEventListener('click', showHomepageProducts);
+    $('referBtn')?.addEventListener('click', showHomepageProducts);
+    $('locationBtn')?.addEventListener('click', openLocationSheet);
 
     $('wishlistHeaderBtn').addEventListener('click', showHomepageProducts);
     $('wishlistBackBtn').addEventListener('click', () => closeWishlistOverlay(true));
@@ -3526,12 +3528,17 @@
         openPolicyPage(h, false);
       } else if (h.startsWith('sheet=')) {
         const s = h.split('=')[1];
-        closeOverlaysExcept('sheet');
-        if (s === 'location') openLocationSheet();
-        else if (s === 'refer') openReferSheet();
-        else if (s === 'voice') openVoiceSearchSheet();
-        else if (s === 'camera') openCameraSearchSheet();
-        else if (s === 'profile') openProfileSheet();
+        if (s === 'voice') {
+          closeOverlaysExcept('sheet');
+          openVoiceSearchSheet();
+        } else if (s === 'camera') {
+          closeOverlaysExcept('sheet');
+          openCameraSearchSheet();
+        } else {
+          closeOverlaysExcept(null);
+          switchTab('home', false);
+          renderHomeProducts();
+        }
       } else if (h === 'admin') {
         closeOverlaysExcept('admin');
         openAdminDashboard(adminTab || 'overview');
