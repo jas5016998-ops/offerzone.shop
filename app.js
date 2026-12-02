@@ -277,6 +277,23 @@
     return state.products.find((p) => p.id === id);
   }
 
+  const KIDS_AGE_SIZES = ['1-2 Y', '2-3 Y', '3-4 Y', '4-5 Y', '5-6 Y', '6-7 Y', '7-8 Y', '8-9 Y', '9-10 Y', '10-12 Y'];
+  const ADULT_APPAREL_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
+  const KIDS_TEXT_RE = /\b(kid|kids|kid's|child|children|baby|toddler|boy|boys|girl|girls|frock|romper|onesie|junior|infants?)\b/i;
+
+  function getEffectiveProductSizes(p) {
+    if (!p) return ['Free Size'];
+    const raw = Array.isArray(p.sizes) && p.sizes.length ? p.sizes : ['Free Size'];
+    const hasYearSize = raw.some((s) => /\d+\s*[-–]\s*\d+\s*y/i.test(String(s)) || /\b\d+\s*(y|yr|yrs|years?|m|mos?)\b/i.test(String(s)));
+    if (hasYearSize) return raw;
+    const textBlob = [p.title, ...(p.tags || []), p.primaryCat, p.subCat, p.description].filter(Boolean).join(' ');
+    const looksLikeDefaultAdult = raw.every((s) => ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'Free Size'].includes(String(s).trim()));
+    if (KIDS_TEXT_RE.test(textBlob) && looksLikeDefaultAdult) {
+      return [...KIDS_AGE_SIZES];
+    }
+    return raw;
+  }
+
   function getTotalCartQty() {
     return state.cart.reduce((sum, item) => sum + item.qty, 0);
   }
@@ -776,7 +793,8 @@
     if (!p) return;
     currentPdp = p;
     pdpActivePhotoIdx = 0;
-    pdpSelectedSize = (p.sizes && p.sizes[0]) || 'Free Size';
+    const effectiveSizes = getEffectiveProductSizes(p);
+    pdpSelectedSize = effectiveSizes[0] || 'Free Size';
     pdpSelectedStyle = (p.styles && p.styles[0]) || 'Standard';
 
     $('pdpHeaderTitle').textContent = p.title;
@@ -860,9 +878,9 @@
       </div>
 
       <div class="pdp-section">
-        <div class="pdp-option-title">Select Size: <span style="color:var(--meesho-purple);">${escapeHtml(pdpSelectedSize)}</span></div>
+        <div class="pdp-option-title">Size: <span style="color:var(--meesho-purple);">${escapeHtml(pdpSelectedSize)}</span></div>
         <div class="size-chips">
-          ${(p.sizes || ['Free Size']).map((sz) => `
+          ${getEffectiveProductSizes(p).map((sz) => `
             <button class="size-chip ${pdpSelectedSize === sz ? 'active' : ''}" data-size="${escapeHtml(sz)}">${escapeHtml(sz)}</button>
           `).join('')}
         </div>
@@ -1903,7 +1921,12 @@
 
             <div class="admin-span-2">
               <label style="font-size:12px;font-weight:600;">Sizes (comma separated)</label>
-              <input type="text" id="admSizes" class="admin-input" value="${escapeHtml((p.sizes || []).join(', '))}" placeholder="S, M, L, XL, XXL" />
+              <input type="text" id="admSizes" class="admin-input" value="${escapeHtml(getEffectiveProductSizes(p).join(', '))}" placeholder="1-2 Y, 2-3 Y, ..., 10-12 Y or S, M, L, XL, XXL" />
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                <button type="button" class="adm-btn adm-btn-edit" data-size-preset="kids" style="font-size:11px;padding:4px 9px;">Kids (1-2 Y to 10-12 Y)</button>
+                <button type="button" class="adm-btn" data-size-preset="adults" style="font-size:11px;padding:4px 9px;">Adults (S – XXL)</button>
+                <button type="button" class="adm-btn" data-size-preset="free" style="font-size:11px;padding:4px 9px;">Free Size</button>
+              </div>
             </div>
 
             <div class="admin-span-2">
@@ -1958,7 +1981,7 @@
                 ID: <strong>${escapeHtml(p.id)}</strong> &bull;
                 Price: <strong>₹${p.price}</strong> ${p.mrp ? `(MRP ₹${p.mrp})` : ''} &bull;
                 Photos: ${getProductImages(p).length}/8 &bull;
-                Sizes: ${escapeHtml((p.sizes || []).join('/'))}
+                Sizes: ${escapeHtml(getEffectiveProductSizes(p).join('/'))}
                 ${p.outOfStock ? ' &bull; <strong style="color:#C62828;">OUT OF STOCK</strong>' : ''}
               </div>
               <div class="admin-prod-actions">
@@ -2044,6 +2067,34 @@
       }
 
       refreshPhotoSlots();
+
+      let sizesManuallyEdited = editingProductId !== 'NEW';
+      $('admSizes')?.addEventListener('input', () => {
+        sizesManuallyEdited = true;
+      });
+      body.querySelectorAll('[data-size-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.sizePreset;
+          sizesManuallyEdited = true;
+          if (mode === 'kids') {
+            $('admSizes').value = KIDS_AGE_SIZES.join(', ');
+            showToast('Applied Kids sizes (1-2 Y to 10-12 Y)');
+          } else if (mode === 'adults') {
+            $('admSizes').value = ADULT_APPAREL_SIZES.join(', ');
+            showToast('Applied Adult sizes (S to XXL)');
+          } else {
+            $('admSizes').value = 'Free Size';
+            showToast('Applied Free Size');
+          }
+        });
+      });
+      $('admTitle')?.addEventListener('input', (e) => {
+        if (sizesManuallyEdited) return;
+        const val = e.target.value || '';
+        if (KIDS_TEXT_RE.test(val) && $('admSizes')) {
+          $('admSizes').value = KIDS_AGE_SIZES.join(', ');
+        }
+      });
 
       $('admAddUrlBtn').addEventListener('click', () => {
         const url = $('admImgUrl').value.trim();

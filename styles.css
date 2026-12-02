@@ -1426,20 +1426,22 @@ input {
 }
 
 .size-chip {
-  min-width: 48px;
-  padding: 7px 13px;
-  border-radius: 999px;
-  border: 1.4px solid #CFCFD9;
-  font-size: 12.5px;
+  min-width: 64px;
+  padding: 8px 13px;
+  border-radius: 8px;
+  border: 1.5px solid #B8BFC9;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink-primary);
   background: #FFFFFF;
+  text-align: center;
 }
 
 .size-chip.active {
-  border-color: var(--meesho-purple);
+  border: 2px solid var(--meesho-purple);
   background: var(--meesho-pink-bg);
   color: var(--meesho-purple);
+  font-weight: 700;
 }
 
 .style-chips {
