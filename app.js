@@ -1717,9 +1717,11 @@
         detail: s.metaPixelId ? `Pixel ID ${s.metaPixelId} active & synced` : 'Add your 15-digit Meta Pixel ID below'
       },
       {
-        label: 'Payment Claim Consistency (COD vs Checkout)',
-        ok: false,
-        detail: 'Promo strip displays "Cash on delivery" while Checkout marks COD as Unavailable — automated ad reviewers flag this mismatch'
+        label: 'Payment Claim Consistency (Homepage vs Checkout)',
+        ok: !$('homePromoSection'),
+        detail: !$('homePromoSection')
+          ? 'Homepage & footer match prepaid UPI checkout (no false COD promises)'
+          : 'Promo strip displays Cash on Delivery while checkout disables COD'
       }
     ];
   }
