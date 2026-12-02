@@ -2097,7 +2097,7 @@ input {
 .store-legal-footer {
   background: #F6F7FB;
   border-top: 6px solid #EFEFF6;
-  padding: 16px 14px 20px;
+  padding: 16px 14px 72px;
   color: var(--ink-secondary);
 }
 

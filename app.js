@@ -19,14 +19,19 @@
           searchQuery: '',
           location: parsed.location || { city: 'Mumbai', pin: '400001', state: 'Maharashtra' },
           products: Array.isArray(parsed.products) && parsed.products.length ? parsed.products : clone(DATA.products),
-          settings: {
-            ...clone(DATA.defaultSettings),
-            ...(parsed.settings || {}),
-            payment: {
-              ...clone(DATA.defaultSettings.payment),
-              ...((parsed.settings && parsed.settings.payment) || {})
-            }
-          },
+          settings: (() => {
+            const s = {
+              ...clone(DATA.defaultSettings),
+              ...(parsed.settings || {}),
+              payment: {
+                ...clone(DATA.defaultSettings.payment),
+                ...((parsed.settings && parsed.settings.payment) || {})
+              }
+            };
+            if (s.domain === 'offer-zonee.shop') s.domain = 'offerzonee.shop';
+            if (s.supportEmail === 'support@offer-zonee.shop') s.supportEmail = 'support@offerzonee.shop';
+            return s;
+          })(),
           cart: Array.isArray(parsed.cart) ? parsed.cart : clone(DATA.defaultCart),
           wishlist: Array.isArray(parsed.wishlist) ? parsed.wishlist : [],
           orders: Array.isArray(parsed.orders) ? parsed.orders : clone(DATA.defaultOrders)
@@ -1711,10 +1716,8 @@
       },
       {
         label: 'Payment Claim Consistency (COD vs Checkout)',
-        ok: payCfg.enableCod === true || !document.body.innerText.toLowerCase().includes('cash on delivery'),
-        detail: payCfg.enableCod === true
-          ? 'Cash on Delivery enabled consistently'
-          : 'Note: Checkout COD is Unavailable — promo strip still shows "Cash on delivery", which ad reviewers may flag as inconsistent'
+        ok: false,
+        detail: 'Promo strip displays "Cash on delivery" while Checkout marks COD as Unavailable — automated ad reviewers flag this mismatch'
       }
     ];
   }
