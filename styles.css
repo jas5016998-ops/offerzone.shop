@@ -2463,6 +2463,38 @@ input {
   background: var(--meesho-green-light);
 }
 
+.adm-size-settings {
+  background: #F9F9FD;
+  border: 1px solid #E5E7F0;
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.adm-size-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.adm-size-chip {
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1.4px solid #CBD5E1;
+  background: #FFFFFF;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.adm-size-chip.active {
+  border-color: var(--meesho-purple);
+  background: var(--meesho-pink-bg);
+  color: var(--meesho-purple);
+  font-weight: 700;
+}
+
 .compliance-row {
   display: flex;
   align-items: center;

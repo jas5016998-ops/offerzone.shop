@@ -1920,12 +1920,22 @@
             </div>
 
             <div class="admin-span-2">
-              <label style="font-size:12px;font-weight:600;">Sizes (comma separated)</label>
-              <input type="text" id="admSizes" class="admin-input" value="${escapeHtml(getEffectiveProductSizes(p).join(', '))}" placeholder="1-2 Y, 2-3 Y, ..., 10-12 Y or S, M, L, XL, XXL" />
-              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
-                <button type="button" class="adm-btn adm-btn-edit" data-size-preset="kids" style="font-size:11px;padding:4px 9px;">Kids (1-2 Y to 10-12 Y)</button>
-                <button type="button" class="adm-btn" data-size-preset="adults" style="font-size:11px;padding:4px 9px;">Adults (S – XXL)</button>
-                <button type="button" class="adm-btn" data-size-preset="free" style="font-size:11px;padding:4px 9px;">Free Size</button>
+              <div class="adm-size-settings">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                  <label style="font-size:12px;font-weight:700;color:var(--ink-primary);">Size Settings (Kids / Adults / Custom)</label>
+                  <div style="display:flex;gap:6px;">
+                    <button type="button" class="adm-btn adm-btn-edit" id="admSelectAllSizesBtn" style="font-size:11px;padding:3px 8px;">Select All</button>
+                    <button type="button" class="adm-btn" id="admClearSizesBtn" style="font-size:11px;padding:3px 8px;">Clear</button>
+                  </div>
+                </div>
+                <select id="admSizeType" class="admin-select" style="margin-bottom:4px;">
+                  <option value="adults">Adult Dress Sizes (XS, S, M, L, XL, XXL)</option>
+                  <option value="kids">Kids Dress Sizes (1-2 Y to 10-12 Y)</option>
+                  <option value="free">Free Size</option>
+                </select>
+                <div class="adm-size-chips" id="admSizePickerGrid"></div>
+                <label style="display:block;font-size:11px;font-weight:600;color:var(--ink-secondary);margin-top:8px;margin-bottom:4px;">Selected Sizes (comma separated)</label>
+                <input type="text" id="admSizes" class="admin-input" value="${escapeHtml(getEffectiveProductSizes(p).join(', '))}" placeholder="1-2 Y, 2-3 Y, ..., 10-12 Y or S, M, L, XL, XXL" />
               </div>
             </div>
 
@@ -2068,31 +2078,108 @@
 
       refreshPhotoSlots();
 
+      const ADULT_PICKER_OPTIONS = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
       let sizesManuallyEdited = editingProductId !== 'NEW';
-      $('admSizes')?.addEventListener('input', () => {
-        sizesManuallyEdited = true;
-      });
-      body.querySelectorAll('[data-size-preset]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const mode = btn.dataset.sizePreset;
+
+      function parseAdmSizes() {
+        return ($('admSizes')?.value || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+
+      function inferSizeType(list) {
+        if (list.some((s) => /\d+\s*[-–]\s*\d+\s*y/i.test(s))) return 'kids';
+        if (list.length === 1 && /^free\s*size$/i.test(list[0])) return 'free';
+        return 'adults';
+      }
+
+      function renderAdminSizePicker() {
+        const mode = $('admSizeType')?.value || 'adults';
+        const grid = $('admSizePickerGrid');
+        if (!grid) return;
+        const current = parseAdmSizes();
+        const options = mode === 'kids'
+          ? KIDS_AGE_SIZES
+          : (mode === 'free' ? ['Free Size'] : ADULT_PICKER_OPTIONS);
+
+        grid.innerHTML = options.map((sz) => {
+          const active = current.includes(sz);
+          return `<button type="button" class="adm-size-chip ${active ? 'active' : ''}" data-pick-size="${escapeHtml(sz)}">${active ? '✓ ' : ''}${escapeHtml(sz)}</button>`;
+        }).join('');
+
+        grid.querySelectorAll('[data-pick-size]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            sizesManuallyEdited = true;
+            const sz = btn.dataset.pickSize;
+            let list = parseAdmSizes();
+            if (list.includes(sz)) {
+              list = list.filter((x) => x !== sz);
+            } else {
+              list.push(sz);
+              const orderRef = mode === 'kids' ? KIDS_AGE_SIZES : ADULT_PICKER_OPTIONS;
+              list.sort((a, b) => {
+                const ia = orderRef.indexOf(a);
+                const ib = orderRef.indexOf(b);
+                if (ia === -1 && ib === -1) return 0;
+                if (ia === -1) return 1;
+                if (ib === -1) return -1;
+                return ia - ib;
+              });
+            }
+            $('admSizes').value = list.join(', ');
+            renderAdminSizePicker();
+          });
+        });
+      }
+
+      if ($('admSizeType')) {
+        $('admSizeType').value = inferSizeType(parseAdmSizes());
+        renderAdminSizePicker();
+
+        $('admSizeType').addEventListener('change', (e) => {
           sizesManuallyEdited = true;
+          const mode = e.target.value;
           if (mode === 'kids') {
             $('admSizes').value = KIDS_AGE_SIZES.join(', ');
-            showToast('Applied Kids sizes (1-2 Y to 10-12 Y)');
+            showToast('Kids sizes (1-2 Y to 10-12 Y) selected');
           } else if (mode === 'adults') {
             $('admSizes').value = ADULT_APPAREL_SIZES.join(', ');
-            showToast('Applied Adult sizes (S to XXL)');
+            showToast('Adult sizes (S to XXL) selected');
           } else {
             $('admSizes').value = 'Free Size';
-            showToast('Applied Free Size');
+            showToast('Free Size selected');
           }
+          renderAdminSizePicker();
         });
+      }
+
+      $('admSelectAllSizesBtn')?.addEventListener('click', () => {
+        sizesManuallyEdited = true;
+        const mode = $('admSizeType')?.value || 'adults';
+        const all = mode === 'kids' ? KIDS_AGE_SIZES : (mode === 'free' ? ['Free Size'] : ADULT_PICKER_OPTIONS);
+        $('admSizes').value = all.join(', ');
+        renderAdminSizePicker();
       });
+
+      $('admClearSizesBtn')?.addEventListener('click', () => {
+        sizesManuallyEdited = true;
+        $('admSizes').value = '';
+        renderAdminSizePicker();
+      });
+
+      $('admSizes')?.addEventListener('input', () => {
+        sizesManuallyEdited = true;
+        renderAdminSizePicker();
+      });
+
       $('admTitle')?.addEventListener('input', (e) => {
         if (sizesManuallyEdited) return;
         const val = e.target.value || '';
         if (KIDS_TEXT_RE.test(val) && $('admSizes')) {
+          if ($('admSizeType')) $('admSizeType').value = 'kids';
           $('admSizes').value = KIDS_AGE_SIZES.join(', ');
+          renderAdminSizePicker();
         }
       });
 
