@@ -215,7 +215,7 @@
           if (cloudPay.txNotePrefix === 'Paying To OfferZone ORDER') {
             cloudPay.txNotePrefix = 'OrderNo: ';
           }
-          state.settings = {
+          const mergedSettings = {
             ...clone(DATA.defaultSettings),
             ...data.catalog.settings,
             payment: {
@@ -223,6 +223,13 @@
               ...cloudPay
             }
           };
+          if (mergedSettings.domain === 'offer-zonee.shop') {
+            mergedSettings.domain = 'offerzonee.shop';
+          }
+          if (mergedSettings.supportEmail === 'support@offer-zonee.shop') {
+            mergedSettings.supportEmail = 'support@offerzonee.shop';
+          }
+          state.settings = mergedSettings;
           changed = true;
         }
       }
@@ -235,6 +242,7 @@
         // Avoid overwriting an actively open Admin product form while typing
         const isEditingProduct = !$('adminOverlay').classList.contains('hidden') && editingProductId !== null;
         saveState();
+        initMetaPixel();
         if (!isEditingProduct || !isBackground) {
           refreshAllVisibleViews();
         }
@@ -393,9 +401,11 @@
     const s = state.settings;
     const el = $('footerBizMeta');
     if (!el) return;
+    const hours = s.businessHours || DATA.defaultSettings.businessHours;
     el.innerHTML = `
       <strong>${escapeHtml(s.storeName)}</strong> (${escapeHtml(s.domain)}) &bull; ${escapeHtml(s.businessAddress)}<br/>
-      Support: ${escapeHtml(s.supportEmail)} &bull; ${escapeHtml(s.supportPhone)}
+      Support: ${escapeHtml(s.supportEmail)} &bull; ${escapeHtml(s.supportPhone)} &bull; ${escapeHtml(hours)}<br/>
+      &copy; ${new Date().getFullYear()} ${escapeHtml(s.storeName)}. All rights reserved.
     `;
     if ($('adminBrandTitle')) {
       $('adminBrandTitle').textContent = `${s.storeName} Admin`;
@@ -1506,6 +1516,12 @@
   // ================= LEGAL / POLICY PAGES (FB ADS COMPLIANCE) =================
   function openPolicyPage(type, updateHash = true) {
     const s = state.settings;
+    const payCfg = s.payment || DATA.defaultSettings.payment;
+    const hasCod = payCfg.enableCod === true;
+    const paymentSummary = hasCod
+      ? 'Cash on Delivery (COD) &amp; Secure Online UPI Payments available across serviceable Indian pincodes'
+      : 'Secure Online UPI Payments (GPay, PhonePe, Paytm, BHIM UPI &amp; QR) across serviceable Indian pincodes';
+
     const titles = {
       about: `About ${s.storeName}`,
       contact: 'Contact Us',
@@ -1519,64 +1535,66 @@
     const contentMap = {
       about: `
         <h3>Who We Are</h3>
-        <p><strong>${escapeHtml(s.storeName)}</strong> (${escapeHtml(s.domain)}) is an independent Indian online retail store offering curated ethnic wear, western tops, skincare essentials, jewellery, footwear, and mobile accessories at transparent, value-driven prices.</p>
+        <p><strong>${escapeHtml(s.storeName)}</strong> (${escapeHtml(s.domain)}) is an independent Indian online retail store offering curated ethnic wear, western tops, kids fashion, skincare essentials, jewellery, footwear, and mobile accessories at transparent, value-driven prices.</p>
         <h3>Why Shop With Us</h3>
         <ul>
-          <li>Clear pricing with no hidden checkout surprises</li>
+          <li>Clear INR pricing with no hidden checkout surprises</li>
           <li>${escapeHtml(s.returnDays)} hassle-free return and exchange support</li>
-          <li>Cash on Delivery (COD) &amp; UPI available across serviceable Indian pincodes</li>
+          <li>${paymentSummary}</li>
           <li>Dedicated customer support at ${escapeHtml(s.supportEmail)}</li>
         </ul>
       `,
       contact: `
-        <h3>Customer Support &amp; Business Details</h3>
-        <p>We are committed to resolving all order, sizing, return, and shipping queries promptly.</p>
+        <h3>Customer Support &amp; Grievance Contact</h3>
+        <p>We are committed to resolving all order, sizing, return, and shipping queries promptly within 24–48 business hours.</p>
         <ul>
-          <li><strong>Business Name:</strong> ${escapeHtml(s.storeName)}</li>
-          <li><strong>Website:</strong> ${escapeHtml(s.domain)}</li>
-          <li><strong>Email:</strong> ${escapeHtml(s.supportEmail)}</li>
+          <li><strong>Business / Trade Name:</strong> ${escapeHtml(s.storeName)}</li>
+          <li><strong>Website:</strong> https://${escapeHtml(s.domain)}</li>
+          <li><strong>Support Email:</strong> ${escapeHtml(s.supportEmail)}</li>
           <li><strong>Phone / WhatsApp:</strong> ${escapeHtml(s.supportPhone)}</li>
-          <li><strong>Address:</strong> ${escapeHtml(s.businessAddress)}</li>
-          <li><strong>Working Hours:</strong> ${escapeHtml(s.businessHours)}</li>
+          <li><strong>Registered / Dispatch Address:</strong> ${escapeHtml(s.businessAddress)}</li>
+          <li><strong>Working Hours:</strong> ${escapeHtml(s.businessHours || DATA.defaultSettings.businessHours)}</li>
         </ul>
       `,
       privacy: `
         <h3>Privacy Policy</h3>
-        <p>${escapeHtml(s.storeName)} respects your privacy and protects your personal information under applicable Indian data protection standards.</p>
+        <p>${escapeHtml(s.storeName)} (${escapeHtml(s.domain)}) respects your privacy and protects personal data in compliance with India's Digital Personal Data Protection standards.</p>
         <h3>Information We Collect</h3>
         <ul>
-          <li>Order &amp; delivery details: Name, mobile number, shipping address, and pincode solely to fulfill your order.</li>
-          <li>Cookies &amp; Analytics: Standard browser storage and advertising measurement pixels (such as Meta Pixel, when enabled) to improve shopping experience and measure ad performance.</li>
+          <li><strong>Order &amp; Delivery Data:</strong> Name, phone number, shipping address, and pincode provided voluntarily for order fulfillment and customer support.</li>
+          <li><strong>Cookies &amp; Analytics:</strong> Essential browser storage and measurement tags (such as Meta Pixel when enabled) used to keep cart state and measure storefront performance.</li>
         </ul>
-        <h3>Data Protection</h3>
-        <p>We never sell, rent, or trade customer phone numbers or personal data to third parties. For deletion requests, email <strong>${escapeHtml(s.supportEmail)}</strong>.</p>
+        <h3>Data Protection &amp; Opt-Out</h3>
+        <p>We never sell, rent, or trade customer phone numbers or personal information to third parties. Payment transactions happen directly via your chosen UPI application; we do not store bank passwords or UPI PINs.</p>
+        <p>For data access, correction, or deletion requests, contact <strong>${escapeHtml(s.supportEmail)}</strong>.</p>
       `,
       refund: `
-        <h3>${escapeHtml(s.returnDays)} Easy Return &amp; Exchange Policy</h3>
-        <p>If you receive a damaged, defective, or wrong size/item, you can request a return or replacement within <strong>${escapeHtml(s.returnDays)}</strong> of delivery.</p>
+        <h3>${escapeHtml(s.returnDays)} Easy Return, Replacement &amp; Refund Policy</h3>
+        <p>If you receive a damaged, defective, or incorrect size/item, you can request a return, size exchange, or refund within <strong>${escapeHtml(s.returnDays)}</strong> of delivery.</p>
         <ul>
-          <li>Items must be unused, unwashed, with original tags and packaging intact.</li>
-          <li>Prepaid/UPI refunds are credited back within 5–7 business days after quality check.</li>
-          <li>COD order refunds are processed via UPI or bank transfer upon confirmation.</li>
+          <li><strong>Eligibility:</strong> Items must be unused, unwashed, with original tags and packaging intact.</li>
+          <li><strong>Return Process:</strong> Email your Order ID and issue photo to <strong>${escapeHtml(s.supportEmail)}</strong> or message <strong>${escapeHtml(s.supportPhone)}</strong>.</li>
+          <li><strong>Refund Timeline:</strong> Approved refunds are credited to your original UPI / bank account within 5–7 business days after pickup &amp; quality inspection.</li>
+          <li><strong>Return Desk Address:</strong> ${escapeHtml(s.businessAddress)}</li>
         </ul>
-        <p>Email <strong>${escapeHtml(s.supportEmail)}</strong> or call <strong>${escapeHtml(s.supportPhone)}</strong> with your Order ID.</p>
       `,
       shipping: `
         <h3>Shipping &amp; Delivery Policy</h3>
         <ul>
-          <li><strong>Dispatch Time:</strong> Orders are processed and dispatched within 24–48 business hours.</li>
-          <li><strong>Estimated Delivery:</strong> ${escapeHtml(s.shippingWindow)} across major cities and serviceable pincodes in India.</li>
-          <li><strong>Shipping Charges:</strong> Free standard shipping on eligible orders.</li>
-          <li><strong>Order Tracking:</strong> Live status updates are available anytime inside the <em>My Orders</em> tab.</li>
+          <li><strong>Order Processing:</strong> Confirmed orders are packed and dispatched within 24–48 business hours (excluding Sundays &amp; public holidays).</li>
+          <li><strong>Estimated Delivery:</strong> Standard delivery takes ${escapeHtml(s.shippingWindow)} across serviceable pincodes in India. Express / Next-Day options, where shown at checkout, carry a transparent fee.</li>
+          <li><strong>Shipping Charges:</strong> Free standard shipping on eligible orders; any applicable delivery fee is clearly displayed before payment.</li>
+          <li><strong>Support:</strong> For dispatch tracking help, write to <strong>${escapeHtml(s.supportEmail)}</strong>.</li>
         </ul>
       `,
       terms: `
-        <h3>Terms &amp; Conditions</h3>
-        <p>By placing an order on <strong>${escapeHtml(s.storeName)}</strong> (${escapeHtml(s.domain)}), you agree to provide accurate delivery and contact information.</p>
+        <h3>Terms of Service</h3>
+        <p>This website (<strong>https://${escapeHtml(s.domain)}</strong>) is owned and operated independently by <strong>${escapeHtml(s.storeName)}</strong>. We are an independent online retailer and are not affiliated with any external marketplace.</p>
         <ul>
-          <li>Product colors may vary slightly due to photographic lighting and mobile display calibration.</li>
-          <li>All listed prices are in Indian Rupees (INR) inclusive of applicable taxes.</li>
-          <li>Orders may be cancelled prior to dispatch by contacting support at ${escapeHtml(s.supportEmail)}.</li>
+          <li>All listed product prices are in Indian Rupees (INR) inclusive of applicable taxes.</li>
+          <li>Product colors may vary slightly due to photographic lighting and screen calibration.</li>
+          <li>Orders may be cancelled prior to dispatch by contacting support at <strong>${escapeHtml(s.supportEmail)}</strong>.</li>
+          <li>Any disputes are subject to local jurisdiction at ${escapeHtml(s.businessAddress)}.</li>
         </ul>
       `
     };
@@ -1623,44 +1641,80 @@
 
   function getComplianceChecks() {
     const s = state.settings;
-    const restrictedWords = ['miracle', 'cure', '100% guarantee', 'weight loss', 'before and after', 'replica', 'first copy', 'meesho official'];
-    const flaggedProducts = state.products.filter((p) => {
+    const payCfg = s.payment || DATA.defaultSettings.payment;
+    const restrictedBrandsAndClaims = [
+      'miracle', 'cure', '100% guarantee', 'weight loss', 'before and after',
+      'replica', 'first copy', 'meesho', 'flipkart', 'amazon', 'h&m', 'zara',
+      'nike', 'adidas', 'puma', 'rare rabbit', 'lulu & sky', 'iphone', 'samsung'
+    ];
+    const flaggedBrandProducts = state.products.filter((p) => {
       const text = `${p.title} ${(p.tags || []).join(' ')}`.toLowerCase();
-      return restrictedWords.some((w) => text.includes(w));
+      return restrictedBrandsAndClaims.some((w) => text.includes(w));
     });
+    const extremeDiscountProducts = state.products.filter((p) => {
+      const mrp = Number(p.mrp || 0);
+      const price = Number(p.price || 0);
+      if (!mrp || mrp <= price) return false;
+      const pct = ((mrp - price) / mrp) * 100;
+      return pct >= 85;
+    });
+
+    const cleanPhoneDigits = (s.supportPhone || '').replace(/\D/g, '');
+    const isPlaceholderPhone = /9876543210|1234567890|0000000000/.test(cleanPhoneDigits) || cleanPhoneDigits.length < 10;
+    const liveHost = (window.location.hostname || '').replace(/^www\./, '').toLowerCase();
+    const cfgDomain = (s.domain || '').replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '').toLowerCase();
+    const domainMatches = !liveHost || liveHost === 'localhost' || liveHost === '127.0.0.1' || liveHost === cfgDomain;
 
     return [
       {
-        label: 'Business Name & Store Domain Configured',
-        ok: Boolean(s.storeName.trim() && s.domain.trim()),
-        detail: `${s.storeName} (${s.domain})`
+        label: 'Store Domain Matches Live URL & Email',
+        ok: Boolean(s.storeName.trim() && cfgDomain && domainMatches && (s.supportEmail || '').includes('@')),
+        detail: domainMatches
+          ? `${s.storeName} (${s.domain}) • ${s.supportEmail}`
+          : `Mismatch: footer says "${s.domain}" but live site is "${liveHost}"`
       },
       {
-        label: 'Real Support Email & Phone Visible in Footer',
-        ok: Boolean(s.supportEmail.includes('@') && s.supportPhone.trim().length >= 8),
-        detail: `${s.supportEmail} / ${s.supportPhone}`
+        label: 'Real Support Phone Number (Not Dummy 98765 43210)',
+        ok: !isPlaceholderPhone,
+        detail: isPlaceholderPhone
+          ? `${s.supportPhone || 'Missing'} looks like a placeholder — update to a real support phone below (Meta/Google flag 98765 43210)`
+          : `${s.supportPhone} configured`
       },
       {
-        label: 'Physical Business Address Listed',
-        ok: Boolean(s.businessAddress.trim().length >= 10),
-        detail: s.businessAddress
+        label: 'Physical Business Address Listed in Footer & Policies',
+        ok: Boolean((s.businessAddress || '').trim().length >= 15),
+        detail: s.businessAddress || 'Enter complete street, city & pincode'
       },
       {
-        label: 'Privacy, Terms, Return & Shipping Policies Linked',
+        label: 'Crawlable Storefront Footer Policy Links (6/6)',
         ok: true,
-        detail: 'All 6 policy pages active on storefront footer'
+        detail: 'About, Contact, Privacy, Return & Refund, Shipping & Terms linked via crawlable URLs + static business info'
       },
       {
-        label: 'Product Titles Clean (No Restricted Ad Claims)',
-        ok: flaggedProducts.length === 0,
-        detail: flaggedProducts.length === 0
-          ? `All ${state.products.length} products pass keyword check`
-          : `Flagged: ${flaggedProducts.map((x) => x.id).join(', ')}`
+        label: 'No 3rd-Party Brand Trademarks in Product Titles',
+        ok: flaggedBrandProducts.length === 0,
+        detail: flaggedBrandProducts.length === 0
+          ? `All ${state.products.length} products free of 3rd-party brand trademarks`
+          : `Remove brand names (H&M, Rare Rabbit, etc.) from: ${flaggedBrandProducts.map((x) => x.id).join(', ')} — triggers Counterfeit ad rejection`
+      },
+      {
+        label: 'Realistic Discount Ratios (< 85% Off MRP)',
+        ok: extremeDiscountProducts.length === 0,
+        detail: extremeDiscountProducts.length === 0
+          ? 'All product discounts within normal retail range'
+          : `Extreme 85%+ discounts on: ${extremeDiscountProducts.map((x) => x.id).join(', ')} — triggers Misrepresentation rejection`
       },
       {
         label: 'Meta / Facebook Pixel ID Connected',
         ok: /^\d{10,20}$/.test((s.metaPixelId || '').trim()),
-        detail: s.metaPixelId ? `Pixel ID: ${s.metaPixelId}` : 'Add your 15-digit Meta Pixel ID below'
+        detail: s.metaPixelId ? `Pixel ID ${s.metaPixelId} active & synced` : 'Add your 15-digit Meta Pixel ID below'
+      },
+      {
+        label: 'Payment Claim Consistency (COD vs Checkout)',
+        ok: payCfg.enableCod === true || !document.body.innerText.toLowerCase().includes('cash on delivery'),
+        detail: payCfg.enableCod === true
+          ? 'Cash on Delivery enabled consistently'
+          : 'Note: Checkout COD is Unavailable — promo strip still shows "Cash on delivery", which ad reviewers may flag as inconsistent'
       }
     ];
   }
@@ -2550,7 +2604,7 @@
     body.innerHTML = `
       <div class="admin-card">
         <div class="admin-card-title">
-          <span>Facebook / Meta Ads Anti-Rejection Checklist</span>
+          <span>Ads Rejection Diagnostics &amp; Compliance Audit</span>
         </div>
         ${checks.map((c) => `
           <div class="compliance-row">
@@ -2591,6 +2645,10 @@
             <input type="text" id="setReturnDays" class="admin-input" value="${escapeHtml(s.returnDays)}" />
           </div>
           <div class="admin-span-2">
+            <label style="font-size:12px;font-weight:600;">Business Support Hours</label>
+            <input type="text" id="setHours" class="admin-input" value="${escapeHtml(s.businessHours || DATA.defaultSettings.businessHours)}" placeholder="Mon - Sat, 10:00 AM - 7:00 PM IST" />
+          </div>
+          <div class="admin-span-2">
             <label style="font-size:12px;font-weight:600;">Physical Business Address (Required by Meta Commerce)</label>
             <input type="text" id="setAddress" class="admin-input" required value="${escapeHtml(s.businessAddress)}" />
           </div>
@@ -2598,6 +2656,17 @@
             <button type="submit" class="pdp-btn-solid" style="width:100%;">Save Store &amp; Pixel Settings</button>
           </div>
         </form>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-card-title"><span>Direct Policy URLs (For Ad Account / Business Verification)</span></div>
+        <div style="font-size:11.5px;color:var(--ink-secondary);line-height:1.65;word-break:break-all;">
+          <div><strong>Privacy:</strong> https://${escapeHtml(s.domain)}/#privacy</div>
+          <div><strong>Terms:</strong> https://${escapeHtml(s.domain)}/#terms</div>
+          <div><strong>Refund:</strong> https://${escapeHtml(s.domain)}/#refund</div>
+          <div><strong>Shipping:</strong> https://${escapeHtml(s.domain)}/#shipping</div>
+          <div><strong>Contact:</strong> https://${escapeHtml(s.domain)}/#contact</div>
+        </div>
       </div>
 
       <div class="admin-card">
@@ -2615,10 +2684,11 @@
         ...state.settings,
         metaPixelId: $('setPixelId').value.trim(),
         storeName: $('setStoreName').value.trim() || 'Offer Zonee',
-        domain: $('setDomain').value.trim() || 'offer-zonee.shop',
+        domain: $('setDomain').value.trim() || 'offerzonee.shop',
         supportEmail: $('setEmail').value.trim(),
         supportPhone: $('setPhone').value.trim(),
         returnDays: $('setReturnDays').value.trim() || '7 Days',
+        businessHours: $('setHours')?.value.trim() || DATA.defaultSettings.businessHours,
         businessAddress: $('setAddress').value.trim()
       };
       saveState();
@@ -3222,7 +3292,10 @@
 
     // Legal Footer & Policy Overlay
     document.querySelectorAll('[data-policy]').forEach((btn) => {
-      btn.addEventListener('click', () => openPolicyPage(btn.dataset.policy, true));
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        openPolicyPage(btn.dataset.policy, true);
+      });
     });
     $('policyBackBtn').addEventListener('click', () => closePolicyOverlay(true));
 

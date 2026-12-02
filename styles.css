@@ -2139,7 +2139,10 @@ input {
   border-bottom: 1px solid #E5E5EF;
 }
 
+.legal-links-grid a,
 .legal-links-grid button {
+  display: block;
+  text-decoration: none;
   font-size: 11px;
   font-weight: 600;
   color: var(--ink-secondary);

@@ -1,15 +1,15 @@
 window.APP_DATA = {
   defaultSettings: {
     storeName: 'Offer Zonee',
-    domain: 'offer-zonee.shop',
-    supportEmail: 'support@offer-zonee.shop',
+    domain: 'offerzonee.shop',
+    supportEmail: 'support@offerzonee.shop',
     supportPhone: '+91 98765 43210',
     businessAddress: 'Shop 12, Flora Fountain, Fort, Mumbai, Maharashtra - 400001, India',
     businessHours: 'Mon - Sat, 10:00 AM - 7:00 PM IST',
     metaPixelId: '',
     returnDays: '7 Days',
     shippingWindow: '3 - 5 Business Days',
-    codAvailable: true,
+    codAvailable: false,
     payment: {
       upiId: 'offerzonee@ybl',
       payeeName: 'OfferZone',
