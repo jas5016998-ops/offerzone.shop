@@ -77,12 +77,21 @@
   let upiAwaitingConfirm = false;
   let draftUtr = '';
   let checkoutOrderRef = '';
+  let pendingCheckoutOrderId = '';
 
   function getCheckoutOrderRef() {
     if (!checkoutOrderRef) {
       checkoutOrderRef = `${Math.floor(1000000000 + Math.random() * 9000000000)}`;
     }
     return checkoutOrderRef;
+  }
+
+  function getPendingCheckoutOrderId(orderRef) {
+    if (!pendingCheckoutOrderId) {
+      const suffix = String(orderRef || getCheckoutOrderRef()).slice(-6);
+      pendingCheckoutOrderId = `OZ-${suffix}`;
+    }
+    return pendingCheckoutOrderId;
   }
   let activeCatSidebar = 'for-you';
 
@@ -174,11 +183,12 @@
     if (!$('adminOverlay').classList.contains('hidden')) renderAdminDashboard();
   }
 
-  async function postStateApi(payload) {
+  async function postStateApi(payload, opts = {}) {
     try {
       const res = await fetch('/api/state', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        keepalive: Boolean(opts.keepalive),
         body: JSON.stringify(payload)
       });
       if (!res.ok) {
@@ -1063,6 +1073,12 @@
 
   // ================= CART & CHECKOUT =================
   function openCartOverlay(startStep = 1, updateHash = true) {
+    if (startStep === 1) {
+      pendingCheckoutOrderId = '';
+      checkoutOrderRef = '';
+      upiAwaitingConfirm = false;
+      draftUtr = '';
+    }
     checkoutStep = startStep;
     renderCartOverlay();
     $('cartOverlay').classList.remove('hidden');
@@ -1505,7 +1521,7 @@
     }
   }
 
-  function placeOrder() {
+  function buildCheckoutOrderObject({ orderId, orderRef, status, utr }) {
     const payMap = {
       gpay: 'Google Pay UPI',
       phonepe: 'PhonePe UPI',
@@ -1516,12 +1532,17 @@
       cod: 'Cash on Delivery'
     };
     const baseLabel = payMap[selectedPayment] || 'UPI';
-    const payLabel = draftUtr ? `${baseLabel} (UTR: ${draftUtr})` : baseLabel;
+    const refTag = orderRef ? `Ref: ${orderRef}` : '';
+    const payLabel = utr
+      ? `${baseLabel} (UTR: ${utr})`
+      : (selectedPayment !== 'cod' && refTag ? `${baseLabel} (${refTag})` : baseLabel);
     const totals = calcCartTotals();
-    const newOrder = {
-      orderId: `OZ-${Math.floor(100000 + Math.random() * 900000)}`,
-      date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
-      status: 'Order Confirmed',
+    const now = new Date();
+    const dateStr = `${now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}, ${now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`;
+    return {
+      orderId,
+      date: dateStr,
+      status: status || 'Order Confirmed',
       customerName: draftCustomer.name || 'Customer',
       customerPhone: draftCustomer.phone || '',
       addressLine: draftCustomer.addressLine || '',
@@ -1555,23 +1576,45 @@
             };
           })
     };
-    state.orders.unshift(newOrder);
+  }
+
+  async function upsertOrderInStateAndCloud(orderObj) {
+    lastCloudWriteAt = Date.now();
+    state.orders = [orderObj, ...state.orders.filter((o) => o.orderId !== orderObj.orderId)];
+    saveState();
+    const r = await postStateApi(
+      { action: 'place_order', order: orderObj, fallbackOrders: state.orders },
+      { keepalive: true }
+    );
+    if (r?.ok && Array.isArray(r.orders)) {
+      lastCloudWriteAt = Date.now();
+      state.orders = r.orders;
+      saveState();
+    }
+    return Boolean(r?.ok);
+  }
+
+  function placeOrder() {
+    const orderRef = getCheckoutOrderRef();
+    const orderId = pendingCheckoutOrderId || `OZ-${Math.floor(100000 + Math.random() * 900000)}`;
+    const totals = calcCartTotals();
+    const newOrder = buildCheckoutOrderObject({
+      orderId,
+      orderRef,
+      status: 'Order Confirmed',
+      utr: draftUtr
+    });
     if (!directCheckoutItem) {
       state.cart = [];
     }
     directCheckoutItem = null;
     selectedDeliveryMethod = 'standard';
     checkoutOrderRef = '';
+    pendingCheckoutOrderId = '';
     draftUtr = '';
     draftCustomer = { name: '', phone: '', addressLine: '', pin: '', city: '' };
     upiAwaitingConfirm = false;
-    saveState();
-    postStateApi({ action: 'place_order', order: newOrder, fallbackOrders: state.orders }).then((r) => {
-      if (r?.ok && Array.isArray(r.orders)) {
-        state.orders = r.orders;
-        saveState();
-      }
-    });
+    upsertOrderInStateAndCloud(newOrder);
     updateBadges();
     trackFbEvent('Purchase', { value: totals.offerTotal, currency: 'INR' });
     checkoutStep = 4;
@@ -2550,7 +2593,7 @@
   }
 
   function renderAdminOrders(body) {
-    const statuses = ['Order Confirmed', 'Packed', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled'];
+    const statuses = ['Payment Pending', 'Order Confirmed', 'Packed', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled'];
     body.innerHTML = `
       <div class="admin-card">
         <div class="admin-card-title">
@@ -3248,6 +3291,15 @@
       }
 
       try {
+        const pendingOrderId = getPendingCheckoutOrderId(orderRef);
+        const pendingOrder = buildCheckoutOrderObject({
+          orderId: pendingOrderId,
+          orderRef,
+          status: 'Payment Pending',
+          utr: ''
+        });
+        const pendingSyncPromise = upsertOrderInStateAndCloud(pendingOrder);
+
         let data = null;
         try {
           const res = await fetch('/api/payment-intent', {
@@ -3265,6 +3317,8 @@
             data = await res.json();
           }
         } catch (_) {}
+
+        await pendingSyncPromise;
 
         if (!data || !data.success) {
           data = buildFallbackPayload();
