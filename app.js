@@ -606,7 +606,6 @@
             ${p.mrp ? `<span class="price-mrp">${p.mrp}</span>` : ''}
             ${p.discountPct ? `<span class="price-off">${p.discountPct}% off</span>` : ''}
           </div>
-          <div class="special-offer-line">${escapeHtml(p.offerText || `₹${p.offerPrice || p.price} with 1 Special Offer`)}</div>
           <div class="rating-row">
             <span class="rating-pill">${escapeHtml(p.rating || '4.2')} ★</span>
             <span class="rating-count">(${escapeHtml(p.ratingCount || '120')})</span>
@@ -660,9 +659,9 @@
 
     // Dynamic Quick Filter
     if (homeQuickFilter === 'under299') {
-      list = list.filter((p) => (p.offerPrice || p.price) <= 299);
+      list = list.filter((p) => p.price <= 299);
     } else if (homeQuickFilter === 'under499') {
-      list = list.filter((p) => (p.offerPrice || p.price) <= 499);
+      list = list.filter((p) => p.price <= 499);
     } else if (homeQuickFilter === 'mall') {
       list = list.filter((p) => p.isMall);
     } else if (homeQuickFilter === 'top_rated') {
@@ -677,9 +676,9 @@
         return weightA - weightB;
       });
     } else if (homeSortOption === 'price_asc') {
-      list.sort((a, b) => (a.offerPrice || a.price) - (b.offerPrice || b.price));
+      list.sort((a, b) => a.price - b.price);
     } else if (homeSortOption === 'price_desc') {
-      list.sort((a, b) => (b.offerPrice || b.price) - (a.offerPrice || a.price));
+      list.sort((a, b) => b.price - a.price);
     } else if (homeSortOption === 'discount') {
       list.sort((a, b) => (b.discountPct || 0) - (a.discountPct || 0));
     } else if (homeSortOption === 'rating') {
@@ -924,7 +923,7 @@
       content_ids: [p.id],
       content_name: p.title,
       content_type: 'product',
-      value: p.offerPrice || p.price,
+      value: p.price,
       currency: 'INR'
     });
   }
@@ -981,7 +980,6 @@
           ${p.mrp ? `<span class="mrp">₹${p.mrp}</span>` : ''}
           ${p.discountPct ? `<span class="off">${p.discountPct}% off</span>` : ''}
         </div>
-        <div class="pdp-offer-box">${escapeHtml(p.offerText || `₹${p.offerPrice || p.price} with 1 Special Offer`)} (Applied automatically in Cart)</div>
         <div class="rating-row" style="margin-top:9px;">
           <span class="rating-pill">${escapeHtml(p.rating || '4.2')} ★</span>
           <span class="rating-count">${escapeHtml(p.ratingCount || '120')} Ratings &amp; Reviews</span>
@@ -1058,7 +1056,7 @@
       content_ids: [product.id],
       content_name: product.title,
       content_type: 'product',
-      value: product.offerPrice || product.price,
+      value: product.price,
       currency: 'INR'
     });
   }
@@ -2065,11 +2063,6 @@
             </div>
 
             <div>
-              <label style="font-size:12px;font-weight:600;">Special Offer Price (₹)</label>
-              <input type="number" id="admOfferPrice" class="admin-input" value="${p.offerPrice || p.price}" />
-            </div>
-
-            <div>
               <label style="font-size:12px;font-weight:600;">Delivery Estimate</label>
               <input type="text" id="admDelivery" class="admin-input" value="${escapeHtml(p.deliveryDays || '3-5 Days')}" />
             </div>
@@ -2435,7 +2428,6 @@
           const mrpRaw = Number($('admMrp').value);
           const mrp = mrpRaw > price ? mrpRaw : null;
           const discountPct = mrp ? Math.round(((mrp - price) / mrp) * 100) : null;
-          const offerPrice = Number($('admOfferPrice').value) || price;
           const isMall = $('admIsMall').checked;
           const existing = isNew ? null : getProduct(editingProductId);
           const photos = editingProductImages.slice(0, 8);
@@ -2456,8 +2448,6 @@
             price,
             mrp,
             discountPct,
-            offerPrice,
-            offerText: `₹${offerPrice} with 1 Special Offer`,
             rating: existing?.rating || '4.4',
             ratingCount: existing?.ratingCount || '340',
             sizes: $('admSizes').value.split(',').map((s) => s.trim()).filter(Boolean),
