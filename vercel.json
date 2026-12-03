@@ -1,4 +1,17 @@
 {
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.offerzonee.shop"
+        }
+      ],
+      "destination": "https://offerzonee.shop/:path*",
+      "permanent": true
+    }
+  ],
   "headers": [
     {
       "source": "/(index.html|app.js|data.js|styles.css)?",

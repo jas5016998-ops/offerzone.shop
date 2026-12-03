@@ -25,6 +25,43 @@ async function writeJsonBlob(pathname, data) {
   });
 }
 
+async function offloadDataUrl(dataUrl, keyBase) {
+  const match = typeof dataUrl === 'string' && dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) return dataUrl;
+  const mime = match[1];
+  const ext = mime.includes('png') ? 'png' : (mime.includes('webp') ? 'webp' : 'jpg');
+  const pathname = `media/${keyBase}.${ext}`;
+  await put(pathname, Buffer.from(match[2], 'base64'), {
+    access: 'private',
+    allowOverwrite: true,
+    addRandomSuffix: false,
+    contentType: mime
+  });
+  return `/api/media?p=${encodeURIComponent(pathname)}`;
+}
+
+async function normalizeProductMedia(prod) {
+  if (!prod || typeof prod !== 'object') return prod;
+  const pid = String(prod.id || `p-${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '');
+  const imgs = Array.isArray(prod.images) && prod.images.length
+    ? [...prod.images]
+    : (prod.image ? [prod.image] : []);
+  const nextImgs = [];
+  for (let i = 0; i < imgs.length; i += 1) {
+    const src = imgs[i];
+    if (typeof src === 'string' && src.startsWith('data:image/')) {
+      nextImgs.push(await offloadDataUrl(src, `${pid}-${i}-${Date.now()}`));
+    } else {
+      nextImgs.push(src);
+    }
+  }
+  return {
+    ...prod,
+    image: nextImgs[0] || prod.image || '',
+    images: nextImgs.length ? nextImgs : prod.images
+  };
+}
+
 function setNoCache(res) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
   res.setHeader('Pragma', 'no-cache');
@@ -56,9 +93,73 @@ export default async function handler(req, res) {
         if (!Array.isArray(body.products) || !body.settings) {
           return res.status(400).json({ ok: false, error: 'products and settings are required' });
         }
+        const normalizedProducts = [];
+        for (const prod of body.products) {
+          normalizedProducts.push(await normalizeProductMedia(prod));
+        }
         const catalogPayload = {
-          products: body.products,
+          products: normalizedProducts,
           settings: body.settings,
+          updatedAt: Date.now()
+        };
+        await writeJsonBlob(CATALOG_PATH, catalogPayload);
+        return res.status(200).json({ ok: true, products: normalizedProducts, updatedAt: catalogPayload.updatedAt });
+      }
+
+      if (action === 'save_product') {
+        if (!body.product || !body.product.id) {
+          return res.status(400).json({ ok: false, error: 'product object with id is required' });
+        }
+        const existingCatalog = await readJsonBlob(CATALOG_PATH);
+        const list = Array.isArray(existingCatalog?.products) ? [...existingCatalog.products] : [];
+        const normalized = await normalizeProductMedia(body.product);
+        const idx = list.findIndex((p) => p.id === normalized.id);
+        if (idx !== -1) {
+          list[idx] = normalized;
+        } else {
+          list.unshift(normalized);
+        }
+        const catalogPayload = {
+          products: list,
+          settings: existingCatalog?.settings || body.settings || {},
+          updatedAt: Date.now()
+        };
+        await writeJsonBlob(CATALOG_PATH, catalogPayload);
+        return res.status(200).json({ ok: true, product: normalized, updatedAt: catalogPayload.updatedAt });
+      }
+
+      if (action === 'delete_product') {
+        const pid = String(body.productId || '').trim();
+        if (!pid) {
+          return res.status(400).json({ ok: false, error: 'productId is required' });
+        }
+        const existingCatalog = await readJsonBlob(CATALOG_PATH);
+        const list = Array.isArray(existingCatalog?.products)
+          ? existingCatalog.products.filter((p) => p.id !== pid)
+          : [];
+        const catalogPayload = {
+          products: list,
+          settings: existingCatalog?.settings || {},
+          updatedAt: Date.now()
+        };
+        await writeJsonBlob(CATALOG_PATH, catalogPayload);
+        return res.status(200).json({ ok: true, updatedAt: catalogPayload.updatedAt });
+      }
+
+      if (action === 'toggle_stock') {
+        const pid = String(body.productId || '').trim();
+        if (!pid) {
+          return res.status(400).json({ ok: false, error: 'productId is required' });
+        }
+        const existingCatalog = await readJsonBlob(CATALOG_PATH);
+        const list = Array.isArray(existingCatalog?.products) ? [...existingCatalog.products] : [];
+        const idx = list.findIndex((p) => p.id === pid);
+        if (idx !== -1) {
+          list[idx] = { ...list[idx], outOfStock: !!body.outOfStock };
+        }
+        const catalogPayload = {
+          products: list,
+          settings: existingCatalog?.settings || {},
           updatedAt: Date.now()
         };
         await writeJsonBlob(CATALOG_PATH, catalogPayload);

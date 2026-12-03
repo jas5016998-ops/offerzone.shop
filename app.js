@@ -13,9 +13,9 @@
         const parsed = JSON.parse(saved);
         return {
           activeTab: 'home',
-          activePrimary: parsed.activePrimary || 'for-you',
-          activeSub: parsed.activeSub !== undefined ? parsed.activeSub : 'face-wash',
-          subFilterActive: !!parsed.subFilterActive,
+          activePrimary: 'for-you',
+          activeSub: 'face-wash',
+          subFilterActive: false,
           searchQuery: '',
           location: parsed.location || { city: 'Mumbai', pin: '400001', state: 'Maharashtra' },
           products: Array.isArray(parsed.products) && parsed.products.length ? parsed.products : clone(DATA.products),
@@ -127,21 +127,36 @@
   }
   syncTimersFromProducts();
 
+  function stripInlineMediaForCache(products) {
+    return (products || []).map((p) => {
+      if (!p || !Array.isArray(p.images)) return p;
+      const hasInline = p.images.some((u) => typeof u === 'string' && u.startsWith('data:'));
+      if (!hasInline) return p;
+      return {
+        ...p,
+        images: p.images.filter((u) => typeof u === 'string' && !u.startsWith('data:'))
+      };
+    });
+  }
+
   function saveState() {
+    const payload = {
+      location: state.location,
+      products: state.products,
+      settings: state.settings,
+      cart: state.cart,
+      wishlist: state.wishlist,
+      orders: state.orders
+    };
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        activePrimary: state.activePrimary,
-        activeSub: state.activeSub,
-        subFilterActive: state.subFilterActive,
-        location: state.location,
-        products: state.products,
-        settings: state.settings,
-        cart: state.cart,
-        wishlist: state.wishlist,
-        orders: state.orders
-      }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch (err) {
-      showToast('Storage full! Use smaller image or URL.');
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          ...payload,
+          products: stripInlineMediaForCache(state.products)
+        }));
+      } catch (_) {}
     }
   }
 
@@ -182,12 +197,61 @@
     });
     if (resp.ok) {
       lastCloudWriteAt = Date.now();
+      if (resp.data && resp.data.catalog && Array.isArray(resp.data.catalog.products)) {
+        state.products = resp.data.catalog.products;
+        saveState();
+      }
     } else if (window.location.hostname !== '127.0.0.1' && window.location.hostname !== 'localhost') {
       showToast(resp.status === 413
         ? 'Cloud sync failed: total product photos exceed 4.5MB limit'
         : 'Cloud sync failed — please retry');
     }
     return resp.ok;
+  }
+
+  async function syncProductToCloud(product) {
+    lastCloudWriteAt = Date.now();
+    const resp = await postStateApi({
+      action: 'save_product',
+      product
+    });
+    if (resp.ok) {
+      lastCloudWriteAt = Date.now();
+      if (resp.data && resp.data.product) {
+        const idx = state.products.findIndex((p) => p.id === resp.data.product.id);
+        if (idx >= 0) state.products[idx] = resp.data.product;
+        saveState();
+      }
+      return true;
+    }
+    return syncCatalogToCloud();
+  }
+
+  async function toggleProductStockInCloud(pid, outOfStock) {
+    lastCloudWriteAt = Date.now();
+    const resp = await postStateApi({
+      action: 'toggle_stock',
+      id: pid,
+      outOfStock: !!outOfStock
+    });
+    if (resp.ok) {
+      lastCloudWriteAt = Date.now();
+      return true;
+    }
+    return syncCatalogToCloud();
+  }
+
+  async function deleteProductInCloud(pid) {
+    lastCloudWriteAt = Date.now();
+    const resp = await postStateApi({
+      action: 'delete_product',
+      id: pid
+    });
+    if (resp.ok) {
+      lastCloudWriteAt = Date.now();
+      return true;
+    }
+    return syncCatalogToCloud();
   }
 
   async function syncSettingsToCloud() {
@@ -231,15 +295,7 @@
       let changed = false;
       if (data.catalog) {
         if (Array.isArray(data.catalog.products) && data.catalog.products.length) {
-          // Merge products intelligently: keep any local products that are not yet in cloud
-          const cloudPids = new Set(data.catalog.products.map((p) => p.id));
-          const localOnly = state.products.filter((p) => !cloudPids.has(p.id));
-          if (localOnly.length > 0) {
-            state.products = [...localOnly, ...data.catalog.products];
-            syncCatalogToCloud();
-          } else {
-            state.products = data.catalog.products;
-          }
+          state.products = data.catalog.products;
           changed = true;
         }
         if (data.catalog.settings) {
@@ -2303,7 +2359,20 @@
         const toProcess = files.slice(0, remaining);
         for (const f of toProcess) {
           const dataUrl = await compressImageFile(f);
-          if (dataUrl) editingProductImages.push(dataUrl);
+          if (!dataUrl) continue;
+          let storedUrl = dataUrl;
+          try {
+            const up = await fetch('/api/media', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ dataUrl, name: f.name || 'product.jpg' })
+            });
+            if (up.ok) {
+              const upData = await up.json();
+              if (upData && upData.url) storedUrl = upData.url;
+            }
+          } catch (_) {}
+          editingProductImages.push(storedUrl);
         }
         e.target.value = '';
         refreshPhotoSlots();
@@ -2377,7 +2446,7 @@
         saveState();
         renderHomeProducts();
 
-        const synced = await syncCatalogToCloud();
+        const synced = await syncProductToCloud(prodObj);
         if (synced) {
           showToast(`Product ${prodObj.id} saved & synced to cloud!`);
         } else {
@@ -2410,7 +2479,7 @@
         saveState();
         renderHomeProducts();
         renderAdminDashboard();
-        const synced = await syncCatalogToCloud();
+        const synced = await syncProductToCloud(copy);
         showToast(synced ? `Duplicated as ${copy.id}` : `Duplicated locally (${copy.id}) — cloud sync failed`);
       });
     });
@@ -2423,7 +2492,7 @@
         saveState();
         renderHomeProducts();
         renderAdminDashboard();
-        const synced = await syncCatalogToCloud();
+        const synced = await toggleProductStockInCloud(prod.id, prod.outOfStock);
         showToast(synced
           ? (prod.outOfStock ? 'Marked Out of Stock' : 'Marked In Stock')
           : 'Updated locally — cloud sync failed');
@@ -2440,7 +2509,7 @@
         updateBadges();
         renderHomeProducts();
         renderAdminDashboard();
-        const synced = await syncCatalogToCloud();
+        const synced = await deleteProductInCloud(pid);
         showToast(synced ? `Deleted product ${pid}` : `Deleted ${pid} locally — cloud sync failed`);
       });
     });
