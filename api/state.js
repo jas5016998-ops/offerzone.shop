@@ -128,8 +128,42 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, product: normalized, updatedAt: catalogPayload.updatedAt });
       }
 
+      if (action === 'migrate_media') {
+        const existingCatalog = await readJsonBlob(CATALOG_PATH);
+        const list = Array.isArray(existingCatalog?.products) ? [...existingCatalog.products] : [];
+        const batchSize = Math.max(1, Math.min(10, Number(body.batchSize) || 5));
+        let migratedThisBatch = 0;
+        let remaining = 0;
+        for (let i = 0; i < list.length; i += 1) {
+          const p = list[i];
+          const imgs = Array.isArray(p?.images) ? p.images : (p?.image ? [p.image] : []);
+          const hasInline = (typeof p?.image === 'string' && p.image.startsWith('data:image/'))
+            || imgs.some((u) => typeof u === 'string' && u.startsWith('data:image/'));
+          if (!hasInline) continue;
+          if (migratedThisBatch < batchSize) {
+            list[i] = await normalizeProductMedia(p);
+            migratedThisBatch += 1;
+          } else {
+            remaining += 1;
+          }
+        }
+        if (migratedThisBatch > 0) {
+          await writeJsonBlob(CATALOG_PATH, {
+            products: list,
+            settings: existingCatalog?.settings || {},
+            updatedAt: Date.now()
+          });
+        }
+        return res.status(200).json({
+          ok: true,
+          migratedThisBatch,
+          remaining,
+          productCount: list.length
+        });
+      }
+
       if (action === 'delete_product') {
-        const pid = String(body.productId || '').trim();
+        const pid = String(body.id || body.productId || '').trim();
         if (!pid) {
           return res.status(400).json({ ok: false, error: 'productId is required' });
         }
@@ -147,7 +181,7 @@ export default async function handler(req, res) {
       }
 
       if (action === 'toggle_stock') {
-        const pid = String(body.productId || '').trim();
+        const pid = String(body.id || body.productId || '').trim();
         if (!pid) {
           return res.status(400).json({ ok: false, error: 'productId is required' });
         }

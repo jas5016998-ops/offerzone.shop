@@ -181,10 +181,17 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      if (!res.ok) return { ok: false, status: res.status };
+      if (!res.ok) {
+        let errText = '';
+        try {
+          const errJson = await res.json();
+          errText = errJson?.error || '';
+        } catch (_) {}
+        return { ok: false, status: res.status, error: errText };
+      }
       return await res.json();
-    } catch (_) {
-      return { ok: false, status: 0 };
+    } catch (err) {
+      return { ok: false, status: 0, error: err?.message || 'Network error' };
     }
   }
 
@@ -197,14 +204,14 @@
     });
     if (resp.ok) {
       lastCloudWriteAt = Date.now();
-      if (resp.data && resp.data.catalog && Array.isArray(resp.data.catalog.products)) {
-        state.products = resp.data.catalog.products;
+      if (Array.isArray(resp.products)) {
+        state.products = resp.products;
         saveState();
       }
     } else if (window.location.hostname !== '127.0.0.1' && window.location.hostname !== 'localhost') {
       showToast(resp.status === 413
         ? 'Cloud sync failed: total product photos exceed 4.5MB limit'
-        : 'Cloud sync failed — please retry');
+        : `Cloud sync failed (${resp.error || resp.status || 'retry'})`);
     }
     return resp.ok;
   }
@@ -217,14 +224,22 @@
     });
     if (resp.ok) {
       lastCloudWriteAt = Date.now();
-      if (resp.data && resp.data.product) {
-        const idx = state.products.findIndex((p) => p.id === resp.data.product.id);
-        if (idx >= 0) state.products[idx] = resp.data.product;
+      if (resp.product) {
+        const idx = state.products.findIndex((p) => p.id === resp.product.id);
+        if (idx >= 0) state.products[idx] = resp.product;
         saveState();
       }
       return true;
     }
-    return syncCatalogToCloud();
+    if (resp.status === 400 && /unknown action/i.test(resp.error || '')) {
+      return syncCatalogToCloud();
+    }
+    if (window.location.hostname !== '127.0.0.1' && window.location.hostname !== 'localhost') {
+      showToast(resp.status === 413
+        ? 'Product photos too large — use fewer or smaller photos'
+        : `Product cloud save failed (${resp.error || resp.status || 'retry'})`);
+    }
+    return false;
   }
 
   async function toggleProductStockInCloud(pid, outOfStock) {
@@ -2344,6 +2359,7 @@
         showToast(`Photo added (${editingProductImages.length}/8)`);
       });
 
+      let isUploadingPhotos = false;
       $('admFileInput').addEventListener('change', async (e) => {
         const files = Array.from(e.target.files || []);
         if (!files.length) return;
@@ -2356,31 +2372,51 @@
         if (files.length > remaining) {
           showToast(`Only ${remaining} more photo(s) allowed (Max 8)`);
         }
-        const toProcess = files.slice(0, remaining);
-        for (const f of toProcess) {
-          const dataUrl = await compressImageFile(f);
-          if (!dataUrl) continue;
-          let storedUrl = dataUrl;
-          try {
-            const up = await fetch('/api/media', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ dataUrl, name: f.name || 'product.jpg' })
-            });
-            if (up.ok) {
-              const upData = await up.json();
-              if (upData && upData.url) storedUrl = upData.url;
-            }
-          } catch (_) {}
-          editingProductImages.push(storedUrl);
+        const formEl = $('adminProductForm');
+        const submitBtn = formEl ? formEl.querySelector('button[type="submit"]') : null;
+        const origSubmitText = submitBtn ? submitBtn.textContent : '';
+        isUploadingPhotos = true;
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = 'Uploading photos...';
         }
-        e.target.value = '';
-        refreshPhotoSlots();
-        showToast(`${editingProductImages.length}/8 photos ready`);
+        try {
+          const toProcess = files.slice(0, remaining);
+          for (const f of toProcess) {
+            const dataUrl = await compressImageFile(f);
+            if (!dataUrl) continue;
+            let storedUrl = dataUrl;
+            try {
+              const up = await fetch('/api/media', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ dataUrl, name: f.name || 'product.jpg' })
+              });
+              if (up.ok) {
+                const upData = await up.json();
+                if (upData && upData.url) storedUrl = upData.url;
+              }
+            } catch (_) {}
+            editingProductImages.push(storedUrl);
+          }
+          e.target.value = '';
+          refreshPhotoSlots();
+          showToast(`${editingProductImages.length}/8 photos ready`);
+        } finally {
+          isUploadingPhotos = false;
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = origSubmitText;
+          }
+        }
       });
 
       $('adminProductForm').addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (isUploadingPhotos) {
+          showToast('Please wait — photos are still uploading...');
+          return;
+        }
         if (editingProductImages.length < 1 || editingProductImages.length > 8) {
           showToast('Please keep 1 to 8 photos');
           return;
@@ -2392,70 +2428,78 @@
           submitBtn.textContent = 'Saving & Syncing to Cloud...';
         }
 
-        const isNew = editingProductId === 'NEW';
-        const id = isNew ? (editingAutoId || generateUniqueProductId()) : editingProductId;
-        const price = Math.max(1, Number($('admPrice').value) || 1);
-        const mrpRaw = Number($('admMrp').value);
-        const mrp = mrpRaw > price ? mrpRaw : null;
-        const discountPct = mrp ? Math.round(((mrp - price) / mrp) * 100) : null;
-        const offerPrice = Number($('admOfferPrice').value) || price;
-        const isMall = $('admIsMall').checked;
-        const existing = isNew ? null : getProduct(editingProductId);
-        const photos = editingProductImages.slice(0, 8);
-        const description = ($('admDescription')?.value || '').trim();
+        try {
+          const isNew = editingProductId === 'NEW';
+          const id = isNew ? (editingAutoId || generateUniqueProductId()) : editingProductId;
+          const price = Math.max(1, Number($('admPrice').value) || 1);
+          const mrpRaw = Number($('admMrp').value);
+          const mrp = mrpRaw > price ? mrpRaw : null;
+          const discountPct = mrp ? Math.round(((mrp - price) / mrp) * 100) : null;
+          const offerPrice = Number($('admOfferPrice').value) || price;
+          const isMall = $('admIsMall').checked;
+          const existing = isNew ? null : getProduct(editingProductId);
+          const photos = editingProductImages.slice(0, 8);
+          const description = ($('admDescription')?.value || '').trim();
 
-        const prodObj = {
-          id,
-          title: $('admTitle').value.trim(),
-          description,
-          image: photos[0],
-          images: photos,
-          primaryCat: $('admPrimaryCat').value,
-          subCat: $('admSubCat').value,
-          tags: $('admTags').value.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 3),
-          isAd: $('admIsAd').checked,
-          isMall,
-          timerSeconds: isMall ? (existing?.timerSeconds || 28800) : 0,
-          price,
-          mrp,
-          discountPct,
-          offerPrice,
-          offerText: `₹${offerPrice} with 1 Special Offer`,
-          rating: existing?.rating || '4.4',
-          ratingCount: existing?.ratingCount || '340',
-          sizes: $('admSizes').value.split(',').map((s) => s.trim()).filter(Boolean),
-          styles: $('admStyles').value.split(',').map((s) => s.trim()).filter(Boolean),
-          specs: {
-            ...(existing?.specs || {}),
-            Material: $('admFabric').value.trim() || 'Premium Quality',
-            Country: 'India'
-          },
-          deliveryDays: $('admDelivery').value.trim() || '3-5 Days',
-          videoDuration: existing?.videoDuration || '0:25',
-          outOfStock: existing?.outOfStock || false
-        };
+          const prodObj = {
+            id,
+            title: $('admTitle').value.trim(),
+            description,
+            image: photos[0],
+            images: photos,
+            primaryCat: $('admPrimaryCat').value,
+            subCat: $('admSubCat').value,
+            tags: $('admTags').value.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 3),
+            isAd: $('admIsAd').checked,
+            isMall,
+            timerSeconds: isMall ? (existing?.timerSeconds || 28800) : 0,
+            price,
+            mrp,
+            discountPct,
+            offerPrice,
+            offerText: `₹${offerPrice} with 1 Special Offer`,
+            rating: existing?.rating || '4.4',
+            ratingCount: existing?.ratingCount || '340',
+            sizes: $('admSizes').value.split(',').map((s) => s.trim()).filter(Boolean),
+            styles: $('admStyles').value.split(',').map((s) => s.trim()).filter(Boolean),
+            specs: {
+              ...(existing?.specs || {}),
+              Material: $('admFabric').value.trim() || 'Premium Quality',
+              Country: 'India'
+            },
+            deliveryDays: $('admDelivery').value.trim() || '3-5 Days',
+            videoDuration: existing?.videoDuration || '0:25',
+            outOfStock: existing?.outOfStock || false
+          };
 
-        if (isNew) {
-          state.products.unshift(prodObj);
-        } else {
-          const idx = state.products.findIndex((x) => x.id === editingProductId);
-          if (idx !== -1) state.products[idx] = prodObj;
+          if (isNew) {
+            state.products.unshift(prodObj);
+          } else {
+            const idx = state.products.findIndex((x) => x.id === editingProductId);
+            if (idx !== -1) state.products[idx] = prodObj;
+          }
+
+          syncTimersFromProducts();
+          saveState();
+          renderHomeProducts();
+
+          const synced = await syncProductToCloud(prodObj);
+          if (synced) {
+            showToast(`Product ${prodObj.id} saved & synced to cloud!`);
+            editingProductId = null;
+            editingProductImages = [];
+            renderAdminDashboard();
+          } else {
+            editingProductId = prodObj.id;
+            renderAdminDashboard();
+            showToast(`Cloud save failed for ${prodObj.id} — check internet & click Save Changes again.`);
+          }
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = origText;
+          }
         }
-
-        syncTimersFromProducts();
-        saveState();
-        renderHomeProducts();
-
-        const synced = await syncProductToCloud(prodObj);
-        if (synced) {
-          showToast(`Product ${prodObj.id} saved & synced to cloud!`);
-        } else {
-          showToast(`Product ${prodObj.id} saved locally! Cloud sync failed - please check internet or re-save.`);
-        }
-
-        editingProductId = null;
-        editingProductImages = [];
-        renderAdminDashboard();
       });
     }
 
