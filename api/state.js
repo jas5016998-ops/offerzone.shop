@@ -65,6 +65,20 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, updatedAt: catalogPayload.updatedAt });
       }
 
+      if (action === 'save_settings') {
+        if (!body.settings || typeof body.settings !== 'object') {
+          return res.status(400).json({ ok: false, error: 'settings object is required' });
+        }
+        const existingCatalog = await readJsonBlob(CATALOG_PATH);
+        const catalogPayload = {
+          products: Array.isArray(existingCatalog?.products) ? existingCatalog.products : [],
+          settings: body.settings,
+          updatedAt: Date.now()
+        };
+        await writeJsonBlob(CATALOG_PATH, catalogPayload);
+        return res.status(200).json({ ok: true, settings: catalogPayload.settings, updatedAt: catalogPayload.updatedAt });
+      }
+
       if (action === 'place_order') {
         if (!body.order || !body.order.orderId) {
           return res.status(400).json({ ok: false, error: 'order is required' });

@@ -146,6 +146,7 @@
   }
 
   let cloudSyncInFlight = false;
+  let lastCloudWriteAt = 0;
   function refreshAllVisibleViews() {
     syncTimersFromProducts();
     initMetaPixel();
@@ -165,23 +166,43 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      if (!res.ok) return { ok: false };
+      if (!res.ok) return { ok: false, status: res.status };
       return await res.json();
     } catch (_) {
-      return { ok: false };
+      return { ok: false, status: 0 };
     }
   }
 
   async function syncCatalogToCloud() {
+    lastCloudWriteAt = Date.now();
     const resp = await postStateApi({
       action: 'save_catalog',
       products: state.products,
       settings: state.settings
     });
-    if (!resp.ok && window.location.hostname !== '127.0.0.1' && window.location.hostname !== 'localhost') {
-      showToast('Cloud sync failed — please retry');
+    if (resp.ok) {
+      lastCloudWriteAt = Date.now();
+    } else if (window.location.hostname !== '127.0.0.1' && window.location.hostname !== 'localhost') {
+      showToast(resp.status === 413
+        ? 'Cloud sync failed: total product photos exceed 4.5MB limit'
+        : 'Cloud sync failed — please retry');
     }
     return resp.ok;
+  }
+
+  async function syncSettingsToCloud() {
+    lastCloudWriteAt = Date.now();
+    const resp = await postStateApi({
+      action: 'save_settings',
+      settings: state.settings
+    });
+    if (resp.ok) {
+      lastCloudWriteAt = Date.now();
+      return true;
+    }
+    // Fallback to save_catalog if older backend route doesn't support save_settings yet
+    const fallbackOk = await syncCatalogToCloud();
+    return fallbackOk;
   }
 
   async function syncOrdersToCloud() {
@@ -193,12 +214,19 @@
 
   async function loadFromCloud(isBackground = false) {
     if (cloudSyncInFlight) return;
+    if (isBackground && Date.now() - lastCloudWriteAt < 8000) return;
     cloudSyncInFlight = true;
+    const reqStartedAt = Date.now();
     try {
       const res = await fetch(`/api/state?t=${Date.now()}`, { cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
       if (!data?.ok) return;
+      // Ignore stale GET if a cloud write occurred while this fetch was in flight
+      if (lastCloudWriteAt >= reqStartedAt) return;
+
+      const isAdminOpen = !$('adminOverlay').classList.contains('hidden');
+      if (isBackground && isAdminOpen) return;
 
       let changed = false;
       if (data.catalog) {
@@ -207,7 +235,6 @@
           const cloudPids = new Set(data.catalog.products.map((p) => p.id));
           const localOnly = state.products.filter((p) => !cloudPids.has(p.id));
           if (localOnly.length > 0) {
-            // There are local products that haven't reached cloud yet, push them to cloud
             state.products = [...localOnly, ...data.catalog.products];
             syncCatalogToCloud();
           } else {
@@ -244,8 +271,7 @@
       }
 
       if (changed) {
-        // Avoid overwriting an actively open Admin product form while typing
-        const isEditingProduct = !$('adminOverlay').classList.contains('hidden') && editingProductId !== null;
+        const isEditingProduct = isAdminOpen && editingProductId !== null;
         saveState();
         initMetaPixel();
         if (!isEditingProduct || !isBackground) {
@@ -2369,11 +2395,12 @@
         startEditProductForm(btn.dataset.editPid);
         renderAdminDashboard();
         body.scrollTo({ top: 0, behavior: 'smooth' });
+        $('adminOverlay')?.scrollTo({ top: 0, behavior: 'smooth' });
       });
     });
 
     body.querySelectorAll('[data-dup-pid]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const orig = getProduct(btn.dataset.dupPid);
         if (!orig) return;
         const copy = clone(orig);
@@ -2381,38 +2408,40 @@
         copy.title = `${orig.title} (Copy)`;
         state.products.unshift(copy);
         saveState();
-        syncCatalogToCloud();
         renderHomeProducts();
         renderAdminDashboard();
-        showToast(`Duplicated as ${copy.id}`);
+        const synced = await syncCatalogToCloud();
+        showToast(synced ? `Duplicated as ${copy.id}` : `Duplicated locally (${copy.id}) — cloud sync failed`);
       });
     });
 
     body.querySelectorAll('[data-stock-pid]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const prod = getProduct(btn.dataset.stockPid);
         if (!prod) return;
         prod.outOfStock = !prod.outOfStock;
         saveState();
-        syncCatalogToCloud();
         renderHomeProducts();
         renderAdminDashboard();
-        showToast(prod.outOfStock ? 'Marked Out of Stock' : 'Marked In Stock');
+        const synced = await syncCatalogToCloud();
+        showToast(synced
+          ? (prod.outOfStock ? 'Marked Out of Stock' : 'Marked In Stock')
+          : 'Updated locally — cloud sync failed');
       });
     });
 
     body.querySelectorAll('[data-del-pid]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const pid = btn.dataset.delPid;
         state.products = state.products.filter((x) => x.id !== pid);
         state.cart = state.cart.filter((c) => c.productId !== pid);
         state.wishlist = state.wishlist.filter((w) => w !== pid);
         saveState();
-        syncCatalogToCloud();
         updateBadges();
         renderHomeProducts();
         renderAdminDashboard();
-        showToast(`Deleted product ${pid}`);
+        const synced = await syncCatalogToCloud();
+        showToast(synced ? `Deleted product ${pid}` : `Deleted ${pid} locally — cloud sync failed`);
       });
     });
   }
@@ -2494,7 +2523,7 @@
           </div>
           <div class="admin-span-2">
             <label style="font-size:12px;font-weight:600;">UPI Payment Note Prefix (Shown in Paytm/PhonePe)</label>
-            <input type="text" id="payTxNotePrefix" class="admin-input" required value="${escapeHtml(p.txNotePrefix || 'OrderNo: ')}" placeholder="OrderNo: " />
+            <input type="text" id="payTxNotePrefix" class="admin-input" value="${escapeHtml(p.txNotePrefix !== undefined ? p.txNotePrefix : 'OrderNo: ')}" placeholder="OrderNo: " />
           </div>
 
           <div class="admin-span-2" style="display:flex;gap:12px;align-items:center;background:#F8FAFC;padding:10px;border-radius:10px;border:1px solid #E2E8F0;">
@@ -2561,6 +2590,16 @@
 
     let pendingQrData = p.qrImage || '';
 
+    function refreshLiveQrPreview() {
+      if (pendingQrData || !$('payQrPreview')) return;
+      const liveUpi = ($('payUpiId')?.value || p.upiId || 'offerzonee@ybl').trim();
+      const liveName = ($('payPayeeName')?.value || p.payeeName || 'Offer Zonee').trim();
+      $('payQrPreview').src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(`upi://pay?pa=${liveUpi}&pn=${liveName}&cu=INR`)}`;
+    }
+
+    $('payUpiId')?.addEventListener('input', refreshLiveQrPreview);
+    $('payPayeeName')?.addEventListener('input', refreshLiveQrPreview);
+
     $('payQrFile').addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -2572,21 +2611,39 @@
       }
     });
 
-    $('clearCustomQrBtn')?.addEventListener('click', () => {
+    $('clearCustomQrBtn')?.addEventListener('click', async () => {
       pendingQrData = '';
+      if (!state.settings.payment) state.settings.payment = clone(DATA.defaultSettings.payment);
       state.settings.payment.qrImage = '';
       saveState();
-      syncCatalogToCloud();
+      const ok = await syncSettingsToCloud();
       renderAdminDashboard();
-      showToast('Switched back to Auto UPI QR');
+      showToast(ok ? 'Switched back to Auto UPI QR' : 'Reset locally — cloud sync failed');
     });
 
-    $('adminPaymentForm').addEventListener('submit', (e) => {
+    $('adminPaymentForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      const origText = submitBtn ? submitBtn.textContent : 'Save Payment Settings';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Saving & Syncing UPI...';
+      }
+
+      const upiVal = $('payUpiId').value.trim();
+      if (!upiVal || !upiVal.includes('@')) {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origText;
+        }
+        showToast('Please enter a valid UPI ID (e.g. name@ybl)');
+        return;
+      }
+
       state.settings.payment = {
-        upiId: $('payUpiId').value.trim() || 'offerzonee@ybl',
+        upiId: upiVal,
         payeeName: $('payPayeeName').value.trim() || 'OfferZone',
-        txNotePrefix: $('payTxNotePrefix').value || 'OrderNo: ',
+        txNotePrefix: $('payTxNotePrefix').value,
         qrImage: pendingQrData,
         enableGpay: $('payEnGpay').checked,
         enablePhonePe: $('payEnPhonePe').checked,
@@ -2598,9 +2655,11 @@
         requireUtrOnUpi: $('payReqUtr').checked
       };
       saveState();
-      syncCatalogToCloud();
+      const ok = await syncSettingsToCloud();
       renderAdminDashboard();
-      showToast('PhonePe, Paytm & QR settings saved & synced!');
+      showToast(ok
+        ? `UPI (${upiVal}) & Payment settings saved & synced!`
+        : `Saved locally, but cloud sync failed — please retry`);
     });
   }
 
@@ -2685,8 +2744,13 @@
       </div>
     `;
 
-    $('adminSettingsForm').addEventListener('submit', (e) => {
+    $('adminSettingsForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Saving & Syncing...';
+      }
       state.settings = {
         ...state.settings,
         metaPixelId: $('setPixelId').value.trim(),
@@ -2699,11 +2763,11 @@
         businessAddress: $('setAddress').value.trim()
       };
       saveState();
-      syncCatalogToCloud();
+      const ok = await syncSettingsToCloud();
       updateBadges();
       initMetaPixel();
       renderAdminDashboard();
-      showToast('Settings & Pixel saved & synced!');
+      showToast(ok ? 'Settings & Pixel saved & synced!' : 'Saved locally — cloud sync failed, please retry');
     });
 
     $('exportStoreBtn').addEventListener('click', () => {
@@ -2717,12 +2781,14 @@
       showToast('Backup downloaded!');
     });
 
-    $('resetDemoBtn').addEventListener('click', () => {
+    $('resetDemoBtn').addEventListener('click', async () => {
+      if (!confirm('Reset all store products, orders, and settings back to default demo?')) return;
       localStorage.removeItem(STORAGE_KEY);
       state = loadState();
       syncTimersFromProducts();
       saveState();
-      postStateApi({
+      lastCloudWriteAt = Date.now();
+      const resp = await postStateApi({
         action: 'reset_all',
         products: state.products,
         settings: state.settings,
@@ -2731,7 +2797,7 @@
       updateBadges();
       renderHomeProducts();
       renderAdminDashboard();
-      showToast('Reset to default catalog & synced!');
+      showToast(resp?.ok ? 'Reset to default catalog & synced!' : 'Reset locally — cloud sync failed');
     });
   }
 
