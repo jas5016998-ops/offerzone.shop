@@ -1,14 +1,25 @@
 {
   "redirects": [
     {
-      "source": "/:path*",
+      "source": "/",
       "has": [
         {
           "type": "host",
           "value": "www.offerzonee.shop"
         }
       ],
-      "destination": "https://offerzonee.shop/:path*",
+      "destination": "https://offerzonee.shop/",
+      "permanent": true
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.offerzonee.shop"
+        }
+      ],
+      "destination": "https://offerzonee.shop/$1",
       "permanent": true
     }
   ],
