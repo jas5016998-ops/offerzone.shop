@@ -522,7 +522,7 @@
     if ($('adminBrandTitle')) {
       $('adminBrandTitle').textContent = `${s.storeName} Admin`;
     }
-    document.title = `${s.storeName} - Online Shopping for Women, Men, Kids Fashion & Lifestyle`;
+    document.title = 'Meesho Dhamaka Sale';
   }
 
   // ================= RENDER HOME CATEGORIES =================
