@@ -960,6 +960,153 @@
     }
   }
 
+  const reviewedHelpfulMap = {};
+
+  function hashStringSeed(str) {
+    let h = 2166136261;
+    const s = String(str || '');
+    for (let i = 0; i < s.length; i += 1) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function buildPdpReviewsHtml(p, photos) {
+    const seed = hashStringSeed(p.id || p.title);
+    const ratingVal = String(p.rating || '4.3');
+    const numRating = parseFloat(ratingVal) || 4.3;
+    const qualityText = numRating >= 4.5 ? 'Excellent' : (numRating >= 3.8 ? 'Very Good' : 'Good');
+    const numericRatings = parseInt(String(p.ratingCount || '340').replace(/\D/g, ''), 10) || 340;
+    const reviewTotal = Math.max(48, Math.round(numericRatings * (0.34 + ((seed % 15) / 100))));
+    const imgTotal = Math.max(12, Math.round(reviewTotal * 0.18));
+    const vidTotal = 6 + (seed % 9);
+    const imgMore = Math.max(4, imgTotal - 3);
+    const vidMore = Math.max(2, vidTotal - 3);
+
+    const galleryPool = (photos && photos.length ? photos : [p.image || 'assets/prod-dress.jpg']);
+    const tilePhotos = [0, 1, 2, 3].map((idx) => galleryPool[idx % galleryPool.length]);
+
+    const reviewerNames = [
+      'Rukhsar Shekha', 'Poongu Lucky', 'Ananya Verma', 'Priya Sharma',
+      'Kiran Patel', 'Neha Kulkarni', 'Ritu Nair', 'Suman Gupta', 'Aarti Deshmukh'
+    ];
+    const dates = [
+      '06 Feb, 2026', '18 Jan, 2026', '27 Dec, 2025', '14 Nov, 2025',
+      '07 Jul, 2025', '22 Oct, 2025'
+    ];
+    const shortTitle = (p.title || 'this product').split(' ').slice(0, 4).join(' ');
+    const snippets = [
+      {
+        stars: 5,
+        label: 'Very Good',
+        short: `Bahut achcha product hai mujhe bahut pasand aaya quality bhi best hai...`,
+        full: `Bahut achcha product hai mujhe bahut pasand aaya quality bhi best hai. ${shortTitle} bilkul image jaisa aaya hai aur price ke hisab se value for money hai.`,
+        helpful: 42 + (seed % 75),
+        extra: 3
+      },
+      {
+        stars: 5,
+        label: 'Very Good',
+        short: `Actually I ordered "${shortTitle}" for the second time, finishing and fitting is awesome...`,
+        full: `Actually I ordered "${shortTitle}" for the second time, finishing and fitting is awesome. Delivery was fast and packaging was neat.`,
+        helpful: 19 + ((seed >> 3) % 45),
+        extra: 2
+      },
+      {
+        stars: 4,
+        label: 'Good',
+        short: `Worth buying at this price! Material feels comfortable for daily use and colour looks nice...`,
+        full: `Worth buying at this price! Material feels comfortable for daily use and colour looks nice. Definitely recommended if you are looking for budget shopping.`,
+        helpful: 11 + ((seed >> 5) % 28),
+        extra: 1
+      }
+    ];
+
+    const reviewsHtml = snippets.map((rev, rIdx) => {
+      const rKey = `${p.id}-${rIdx}`;
+      const isLiked = !!reviewedHelpfulMap[rKey];
+      const helpfulCount = rev.helpful + (isLiked ? 1 : 0);
+      const author = reviewerNames[(seed + rIdx * 3) % reviewerNames.length];
+      const dateStr = dates[(seed + rIdx * 2) % dates.length];
+      const thumbA = galleryPool[rIdx % galleryPool.length];
+      const thumbB = galleryPool[(rIdx + 1) % galleryPool.length];
+      return `
+        <div class="pdp-review-item">
+          <div class="pdp-rev-head">
+            <span class="pdp-rev-star">${rev.stars} ★</span>
+            <strong class="pdp-rev-label">${rev.label}</strong>
+            <span class="pdp-rev-dot">&bull;</span>
+            <span class="pdp-rev-date">Posted on ${dateStr}</span>
+          </div>
+          <div class="pdp-rev-body">
+            <div class="pdp-rev-copy">
+              <p class="pdp-rev-text" data-rev-full="${escapeHtml(rev.full)}" data-rev-short="${escapeHtml(rev.short)}">
+                <span class="pdp-rev-span">${escapeHtml(rev.short)}</span><button type="button" class="pdp-read-more-btn">Read More</button>
+              </p>
+              <div class="pdp-rev-author">~ ${escapeHtml(author)}</div>
+            </div>
+            <div class="pdp-rev-thumbs">
+              <div class="pdp-rev-thumb-box" data-preview-src="${escapeHtml(thumbA)}">
+                <img src="${escapeHtml(thumbA)}" alt="Review photo" loading="lazy" />
+              </div>
+              <div class="pdp-rev-thumb-box" data-preview-src="${escapeHtml(thumbB)}">
+                <img src="${escapeHtml(thumbB)}" alt="More review photos" loading="lazy" />
+                <span class="pdp-thumb-more">+${rev.extra}</span>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="pdp-helpful-btn ${isLiked ? 'active' : ''}" data-helpful-key="${escapeHtml(rKey)}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/>
+            </svg>
+            <span>Helpful (${helpfulCount})</span>
+          </button>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="pdp-section pdp-reviews-section">
+        <h2 class="pdp-reviews-heading">Customer Ratings &amp; Reviews</h2>
+        <div class="pdp-rating-summary-pill">
+          <span class="pdp-rating-green">${escapeHtml(ratingVal)} ★</span>
+          <span class="pdp-rating-word">${qualityText}</span>
+        </div>
+        <div class="pdp-rating-counts">${numericRatings.toLocaleString('en-IN')} ratings | ${reviewTotal.toLocaleString('en-IN')} reviews</div>
+
+        <div class="pdp-media-split">
+          <div class="pdp-media-col">
+            <div class="pdp-media-title">Customer Images (${imgTotal.toLocaleString('en-IN')})</div>
+            <div class="pdp-media-quad">
+              ${tilePhotos.map((src, i) => `
+                <div class="pdp-media-tile" data-preview-src="${escapeHtml(src)}">
+                  <img src="${escapeHtml(src)}" alt="Customer image ${i + 1}" loading="lazy" />
+                  ${i === 3 ? `<div class="pdp-media-more-overlay">+${imgMore}<br/>More</div>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+          <div class="pdp-media-col">
+            <div class="pdp-media-title">Customer Videos (${vidTotal})</div>
+            <div class="pdp-media-quad">
+              ${tilePhotos.map((src, i) => `
+                <div class="pdp-media-tile" data-preview-src="${escapeHtml(src)}">
+                  <img src="${escapeHtml(src)}" alt="Customer video ${i + 1}" loading="lazy" />
+                  ${i < 3
+                    ? `<span class="pdp-video-play-dot" aria-hidden="true">▶</span>`
+                    : `<div class="pdp-media-more-overlay">+${vidMore}<br/>More</div>`}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="pdp-reviews-list">${reviewsHtml}</div>
+      </div>
+    `;
+  }
+
   function renderPdpBody() {
     const p = currentPdp;
     const wished = state.wishlist.includes(p.id);
@@ -1010,6 +1157,37 @@
         </div>
       </div>
 
+      <div class="pdp-section pdp-trust-strip-wrap">
+        <div class="pdp-trust-strip">
+          <div class="pdp-trust-cell">
+            <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+              <rect x="7" y="5" width="15" height="14" rx="2" fill="#E6BE94" stroke="#B68250" stroke-width="1.2"/>
+              <path d="M11.5 5v5l3-1.5 3 1.5V5" fill="#F8E2C6"/>
+              <path d="M18.5 19.5c-4.8 0-8.5-1.2-11-3.5" stroke="#9F2089" stroke-width="2.1" stroke-linecap="round"/>
+              <path d="M9.5 13.5 6.8 16l2.9 2.4" fill="none" stroke="#9F2089" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div class="pdp-trust-text">7 Days<br/>Easy Return</div>
+          </div>
+          <div class="pdp-trust-cell">
+            <svg width="28" height="26" viewBox="0 0 30 26" fill="none" aria-hidden="true">
+              <rect x="3" y="6" width="21" height="13" rx="2.5" fill="#FDEBD0" stroke="#A65E9B" stroke-width="1.2"/>
+              <rect x="6" y="9" width="21" height="12" rx="2.5" fill="#FFFDF9" stroke="#8E24AA" stroke-width="1.2"/>
+              <circle cx="16.5" cy="15" r="4.2" fill="#9F2089"/>
+              <text x="16.5" y="17.3" text-anchor="middle" fill="#FFFFFF" font-size="7.5" font-weight="700" font-family="sans-serif">₹</text>
+            </svg>
+            <div class="pdp-trust-text">Cash on<br/>Delivery</div>
+          </div>
+          <div class="pdp-trust-cell">
+            <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+              <path d="M14.5 4.5 22 12a1.8 1.8 0 0 1 0 2.5l-6.5 6.5a1.8 1.8 0 0 1-2.5 0L5.5 13.5V6a1.5 1.5 0 0 1 1.5-1.5h7.5Z" fill="#9F2089"/>
+              <circle cx="9.2" cy="8.8" r="1.4" fill="#FFE082"/>
+              <text x="15" y="16.3" text-anchor="middle" fill="#FFFFFF" font-size="7.8" font-weight="800" font-family="sans-serif">%</text>
+            </svg>
+            <div class="pdp-trust-text">Lowest<br/>Price</div>
+          </div>
+        </div>
+      </div>
+
       <div class="pdp-section">
         <div class="pdp-option-title">Size: <span style="color:var(--meesho-purple);">${escapeHtml(pdpSelectedSize)}</span></div>
         <div class="size-chips">
@@ -1033,6 +1211,8 @@
         ${p.description ? `<p class="pdp-description-text">${escapeHtml(p.description)}</p>` : ''}
         <dl class="pdp-spec-list">${specsHtml}</dl>
       </div>
+
+      ${buildPdpReviewsHtml(p, photos)}
     `;
 
     $('pdpWishBtn').addEventListener('click', () => {
@@ -1058,6 +1238,40 @@
       btn.addEventListener('click', () => {
         pdpSelectedStyle = btn.dataset.style;
         renderPdpBody();
+      });
+    });
+
+    $('pdpBody').querySelectorAll('.pdp-read-more-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const wrap = btn.closest('.pdp-rev-text');
+        const span = wrap?.querySelector('.pdp-rev-span');
+        if (!wrap || !span) return;
+        const expanded = btn.dataset.expanded === '1';
+        span.textContent = expanded ? wrap.dataset.revShort : `${wrap.dataset.revFull} `;
+        btn.textContent = expanded ? 'Read More' : 'Show Less';
+        btn.dataset.expanded = expanded ? '0' : '1';
+      });
+    });
+
+    $('pdpBody').querySelectorAll('.pdp-helpful-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.helpfulKey;
+        if (!key) return;
+        reviewedHelpfulMap[key] = !reviewedHelpfulMap[key];
+        renderPdpBody();
+      });
+    });
+
+    $('pdpBody').querySelectorAll('[data-preview-src]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const src = el.dataset.previewSrc;
+        if (!src) return;
+        const matchIdx = photos.indexOf(src);
+        if (matchIdx >= 0) {
+          pdpActivePhotoIdx = matchIdx;
+          renderPdpBody();
+        }
+        $('pdpBody')?.scrollTo({ top: 0, behavior: 'smooth' });
       });
     });
   }
