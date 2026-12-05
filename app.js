@@ -599,10 +599,9 @@
               <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
             </svg>
           </button>
-          ${p.isMall ? `
+          ${hasTimer ? `
             <div class="mall-timer-row">
-              <span class="mall-pill">✓ Mall</span>
-              ${hasTimer ? `<span class="timer-pill" data-timer-id="${escapeHtml(p.id)}">⏱ ${timerStr}</span>` : ''}
+              <span class="timer-pill" data-timer-id="${escapeHtml(p.id)}">⏱ ${timerStr}</span>
             </div>
           ` : ''}
         </div>
@@ -980,7 +979,6 @@
 
       <div class="pdp-section">
         <div class="product-tags-row" style="margin-bottom:6px;">
-          ${p.isMall ? `<span class="mall-pill">✓ Mall</span>` : ''}
           ${(p.tags || []).map((t) => `<span class="tag-chip">${escapeHtml(t)}</span>`).join('')}
         </div>
         <h1 class="pdp-title">${escapeHtml(p.title)}</h1>
@@ -2147,7 +2145,7 @@
 
             <div style="display:flex;align-items:center;gap:14px;padding-top:16px;">
               <label style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:5px;">
-                <input type="checkbox" id="admIsMall" ${p.isMall ? 'checked' : ''} /> ✓ Mall + Timer
+                <input type="checkbox" id="admIsMall" ${p.isMall ? 'checked' : ''} /> ⏱ Deal Timer
               </label>
               <label style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:5px;">
                 <input type="checkbox" id="admIsAd" ${p.isAd ? 'checked' : ''} /> Ad Badge
