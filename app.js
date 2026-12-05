@@ -555,6 +555,13 @@
       `;
     }).join('');
 
+    function scrollHomeToProducts() {
+      const target = $('homeDealBanner') || $('homeProductGrid');
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
     row.querySelectorAll('.primary-cat-card').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.activePrimary = btn.dataset.primary;
@@ -563,6 +570,7 @@
         renderPrimaryCategories();
         renderSubCategories();
         renderHomeProducts();
+        scrollHomeToProducts();
       });
     });
   }
@@ -593,6 +601,8 @@
         saveState();
         renderSubCategories();
         renderHomeProducts();
+        const target = $('homeDealBanner') || $('homeProductGrid');
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     });
   }
@@ -668,15 +678,6 @@
         const hay = `${p.id} ${p.title} ${(p.tags || []).join(' ')} ${p.primaryCat} ${p.subCat}`.toLowerCase();
         return hay.includes(q);
       });
-    } else {
-      if (state.activePrimary !== 'for-you') {
-        const byPrimary = list.filter((p) => p.primaryCat === state.activePrimary);
-        const rest = list.filter((p) => p.primaryCat !== state.activePrimary);
-        list = [...byPrimary, ...rest];
-      }
-      if (state.subFilterActive) {
-        list = list.filter((p) => p.subCat === state.activeSub);
-      }
     }
 
     // Dynamic Quick Filter
@@ -693,6 +694,14 @@
     // Dynamic Sort
     if (homeSortOption === 'recommended' && !q) {
       list.sort((a, b) => {
+        const score = (p) => {
+          let s = 0;
+          if (state.subFilterActive && p.subCat === state.activeSub) s += 2;
+          if (state.activePrimary !== 'for-you' && p.primaryCat === state.activePrimary) s += 1;
+          return s;
+        };
+        const diff = score(b) - score(a);
+        if (diff !== 0) return diff;
         const weightA = dynamicProductOrderMap[a.id] ?? 0.5;
         const weightB = dynamicProductOrderMap[b.id] ?? 0.5;
         return weightA - weightB;
