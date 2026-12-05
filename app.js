@@ -991,10 +991,7 @@
       'Rukhsar Shekha', 'Poongu Lucky', 'Ananya Verma', 'Priya Sharma',
       'Kiran Patel', 'Neha Kulkarni', 'Ritu Nair', 'Suman Gupta', 'Aarti Deshmukh'
     ];
-    const dates = [
-      '06 Feb, 2026', '18 Jan, 2026', '27 Dec, 2025', '14 Nov, 2025',
-      '07 Jul, 2025', '22 Oct, 2025'
-    ];
+    const todayStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
     const shortTitle = (p.title || 'this product').split(' ').slice(0, 4).join(' ');
     const snippets = [
       {
@@ -1028,7 +1025,6 @@
       const isLiked = !!reviewedHelpfulMap[rKey];
       const helpfulCount = rev.helpful + (isLiked ? 1 : 0);
       const author = reviewerNames[(seed + rIdx * 3) % reviewerNames.length];
-      const dateStr = dates[(seed + rIdx * 2) % dates.length];
       const thumbA = galleryPool[rIdx % galleryPool.length];
       const thumbB = galleryPool[(rIdx + 1) % galleryPool.length];
       return `
@@ -1037,7 +1033,7 @@
             <span class="pdp-rev-star">${rev.stars} ★</span>
             <strong class="pdp-rev-label">${rev.label}</strong>
             <span class="pdp-rev-dot">&bull;</span>
-            <span class="pdp-rev-date">Posted on ${dateStr}</span>
+            <span class="pdp-rev-date">Posted Today (${todayStr})</span>
           </div>
           <div class="pdp-rev-body">
             <div class="pdp-rev-copy">
