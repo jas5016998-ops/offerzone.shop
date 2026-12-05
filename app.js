@@ -922,6 +922,15 @@
     });
   }
 
+  let pdpAutoSlideTimer = null;
+  let pdpSliderAbort = null;
+  function stopPdpAutoSlider() {
+    if (pdpAutoSlideTimer) {
+      clearInterval(pdpAutoSlideTimer);
+      pdpAutoSlideTimer = null;
+    }
+  }
+
   // ================= PRODUCT DETAIL OVERLAY (SIZE, STYLE & 1-8 GALLERY) =================
   function openPdp(pid, updateHash = true) {
     const p = getProduct(pid);
@@ -951,6 +960,11 @@
   }
 
   function closePdp(userInitiated = false) {
+    stopPdpAutoSlider();
+    if (pdpSliderAbort) {
+      pdpSliderAbort.abort();
+      pdpSliderAbort = null;
+    }
     $('pdpOverlay').classList.add('hidden');
     syncOverlayScrollLock();
     if (userInitiated) {
@@ -1104,19 +1118,34 @@
   }
 
   function renderPdpBody() {
+    stopPdpAutoSlider();
+    if (pdpSliderAbort) {
+      pdpSliderAbort.abort();
+      pdpSliderAbort = null;
+    }
     const p = currentPdp;
     const wished = state.wishlist.includes(p.id);
     const photos = getProductImages(p);
     if (pdpActivePhotoIdx >= photos.length) pdpActivePhotoIdx = 0;
-    const mainPhoto = photos[pdpActivePhotoIdx];
     const specsHtml = Object.entries(p.specs || {})
       .map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`)
       .join('');
 
     $('pdpBody').innerHTML = `
       <div class="pdp-hero-img">
-        <img src="${escapeHtml(mainPhoto)}" alt="${escapeHtml(p.title)}" />
-        ${photos.length > 1 ? `<span class="pdp-gallery-count">${pdpActivePhotoIdx + 1} / ${photos.length}</span>` : ''}
+        <div class="pdp-slider-viewport" id="pdpSliderViewport">
+          ${photos.map((src, idx) => `
+            <div class="pdp-slider-slide">
+              <img src="${escapeHtml(src)}" alt="${escapeHtml(p.title)} (${idx + 1})" draggable="false" />
+            </div>
+          `).join('')}
+        </div>
+        ${photos.length > 1 ? `
+          <span class="pdp-gallery-count" id="pdpGalleryCount">${pdpActivePhotoIdx + 1} / ${photos.length}</span>
+          <div class="pdp-slider-dots" id="pdpSliderDots">
+            ${photos.map((_, idx) => `<button type="button" class="pdp-slider-dot ${idx === pdpActivePhotoIdx ? 'active' : ''}" data-pdp-dot="${idx}" aria-label="Slide ${idx + 1}"></button>`).join('')}
+          </div>
+        ` : ''}
         <button class="wish-circle-btn ${wished ? 'wished' : ''}" id="pdpWishBtn" aria-label="Wishlist">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#353543" stroke-width="2">
             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
@@ -1211,6 +1240,115 @@
       ${buildPdpReviewsHtml(p, photos)}
     `;
 
+    const sliderEl = $('pdpSliderViewport');
+    function syncPdpSliderIndicators(activeIdx) {
+      pdpActivePhotoIdx = activeIdx;
+      const countEl = $('pdpGalleryCount');
+      if (countEl) countEl.textContent = `${activeIdx + 1} / ${photos.length}`;
+      $('pdpBody').querySelectorAll('[data-pdp-photo]').forEach((b) => {
+        b.classList.toggle('active', Number(b.dataset.pdpPhoto) === activeIdx);
+      });
+      $('pdpBody').querySelectorAll('[data-pdp-dot]').forEach((d) => {
+        d.classList.toggle('active', Number(d.dataset.pdpDot) === activeIdx);
+      });
+    }
+
+    function goToPdpSlide(targetIdx, smooth = true) {
+      if (!sliderEl || !photos.length) return;
+      const clamped = ((targetIdx % photos.length) + photos.length) % photos.length;
+      const w = sliderEl.clientWidth || 1;
+      sliderEl.scrollTo({
+        left: clamped * w,
+        behavior: smooth ? 'smooth' : 'auto'
+      });
+      syncPdpSliderIndicators(clamped);
+    }
+
+    let isDraggingPdpSlider = false;
+    function startPdpAutoSlider() {
+      stopPdpAutoSlider();
+      if (!sliderEl || photos.length <= 1) return;
+      pdpAutoSlideTimer = setInterval(() => {
+        if ($('pdpOverlay')?.classList.contains('hidden') || isDraggingPdpSlider) return;
+        goToPdpSlide((pdpActivePhotoIdx + 1) % photos.length, true);
+      }, 3200);
+    }
+
+    if (sliderEl && photos.length > 1) {
+      if (pdpActivePhotoIdx > 0) {
+        requestAnimationFrame(() => {
+          goToPdpSlide(pdpActivePhotoIdx, false);
+        });
+      }
+
+      let scrollDebounce = null;
+      sliderEl.addEventListener('scroll', () => {
+        const w = sliderEl.clientWidth;
+        if (!w) return;
+        const idx = Math.max(0, Math.min(photos.length - 1, Math.round(sliderEl.scrollLeft / w)));
+        if (idx !== pdpActivePhotoIdx) {
+          syncPdpSliderIndicators(idx);
+        }
+        clearTimeout(scrollDebounce);
+        scrollDebounce = setTimeout(() => {
+          if (!isDraggingPdpSlider) startPdpAutoSlider();
+        }, 200);
+      }, { passive: true });
+
+      sliderEl.addEventListener('touchstart', () => {
+        isDraggingPdpSlider = true;
+        stopPdpAutoSlider();
+      }, { passive: true });
+
+      sliderEl.addEventListener('touchend', () => {
+        isDraggingPdpSlider = false;
+        startPdpAutoSlider();
+      }, { passive: true });
+
+      // Desktop mouse drag-to-slide support
+      pdpSliderAbort = new AbortController();
+      const dragSig = { signal: pdpSliderAbort.signal };
+      let dragStartX = 0;
+      let dragStartLeft = 0;
+      let mouseActive = false;
+      sliderEl.addEventListener('pointerdown', (e) => {
+        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        mouseActive = true;
+        isDraggingPdpSlider = true;
+        stopPdpAutoSlider();
+        dragStartX = e.clientX;
+        dragStartLeft = sliderEl.scrollLeft;
+        sliderEl.style.scrollSnapType = 'none';
+        sliderEl.style.scrollBehavior = 'auto';
+        sliderEl.style.cursor = 'grabbing';
+      }, dragSig);
+      window.addEventListener('pointermove', (e) => {
+        if (!mouseActive) return;
+        sliderEl.scrollLeft = dragStartLeft - (e.clientX - dragStartX);
+      }, dragSig);
+      function finishMouseDrag(e) {
+        if (!mouseActive) return;
+        mouseActive = false;
+        isDraggingPdpSlider = false;
+        const dx = (e?.clientX ?? dragStartX) - dragStartX;
+        const w = sliderEl.clientWidth || 1;
+        let nextIdx = Math.round(sliderEl.scrollLeft / w);
+        if (Math.abs(dx) > 35 && Math.abs(dx) < w / 2) {
+          nextIdx = dx < 0 ? pdpActivePhotoIdx + 1 : pdpActivePhotoIdx - 1;
+        }
+        nextIdx = Math.max(0, Math.min(photos.length - 1, nextIdx));
+        sliderEl.style.scrollSnapType = 'x mandatory';
+        sliderEl.style.scrollBehavior = 'smooth';
+        sliderEl.style.cursor = 'grab';
+        goToPdpSlide(nextIdx, true);
+        startPdpAutoSlider();
+      }
+      window.addEventListener('pointerup', finishMouseDrag, dragSig);
+      window.addEventListener('pointercancel', finishMouseDrag, dragSig);
+
+      startPdpAutoSlider();
+    }
+
     $('pdpWishBtn').addEventListener('click', () => {
       toggleWishlist(p.id);
       renderPdpBody();
@@ -1218,8 +1356,15 @@
 
     $('pdpBody').querySelectorAll('[data-pdp-photo]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        pdpActivePhotoIdx = Number(btn.dataset.pdpPhoto);
-        renderPdpBody();
+        goToPdpSlide(Number(btn.dataset.pdpPhoto), true);
+        startPdpAutoSlider();
+      });
+    });
+
+    $('pdpBody').querySelectorAll('[data-pdp-dot]').forEach((dot) => {
+      dot.addEventListener('click', () => {
+        goToPdpSlide(Number(dot.dataset.pdpDot), true);
+        startPdpAutoSlider();
       });
     });
 
@@ -1264,8 +1409,8 @@
         if (!src) return;
         const matchIdx = photos.indexOf(src);
         if (matchIdx >= 0) {
-          pdpActivePhotoIdx = matchIdx;
-          renderPdpBody();
+          goToPdpSlide(matchIdx, true);
+          startPdpAutoSlider();
         }
         $('pdpBody')?.scrollTo({ top: 0, behavior: 'smooth' });
       });

@@ -1343,12 +1343,68 @@ input {
   width: 100%;
   aspect-ratio: 1 / 1.05;
   background: #F8F8FB;
+  overflow: hidden;
 }
 
-.pdp-hero-img img {
+.pdp-slider-viewport {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+  cursor: grab;
+  user-select: none;
+}
+
+.pdp-slider-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.pdp-slider-slide {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.pdp-slider-slide img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.pdp-slider-dots {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(17, 24, 39, 0.34);
+  z-index: 3;
+}
+
+.pdp-slider-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  transition: width 0.2s ease, background 0.2s ease;
+}
+
+.pdp-slider-dot.active {
+  width: 14px;
+  background: #FFFFFF;
 }
 
 .pdp-section {
