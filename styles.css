@@ -1427,8 +1427,8 @@ input {
 }
 
 .size-chip {
-  min-width: 64px;
-  padding: 8px 13px;
+  min-width: 52px;
+  padding: 8px 12px;
   border-radius: 8px;
   border: 1.5px solid #B8BFC9;
   font-size: 13px;

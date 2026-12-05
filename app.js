@@ -399,15 +399,28 @@
 
   const KIDS_AGE_SIZES = ['1-2 Y', '2-3 Y', '3-4 Y', '4-5 Y', '5-6 Y', '6-7 Y', '7-8 Y', '8-9 Y', '9-10 Y', '10-12 Y'];
   const ADULT_APPAREL_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
+  const FOOTWEAR_SIZES = ['3', '4', '5', '6', '7', '8'];
   const KIDS_TEXT_RE = /\b(kid|kids|kid's|child|children|baby|toddler|boy|boys|girl|girls|frock|romper|onesie|junior|infants?)\b/i;
+  const FOOTWEAR_TEXT_RE = /\b(sandal|sandals|shoe|shoes|flat|flats|heel|heels|wedge|wedges|slipper|slippers|chappal|chappals|flip[- ]?flop|flip[- ]?flops|sneaker|sneakers|loafer|loafers|boot|boots|juttis?|mojari|mojaris|kolhapuri|clog|clogs|bellies|belly|footwear)\b/i;
 
   function getEffectiveProductSizes(p) {
     if (!p) return ['Free Size'];
     const raw = Array.isArray(p.sizes) && p.sizes.length ? p.sizes : ['Free Size'];
+    const textBlob = [p.title, ...(p.tags || []), p.primaryCat, p.subCat, p.description].filter(Boolean).join(' ');
+    const isFootwear = p.subCat === 'flats' || FOOTWEAR_TEXT_RE.test(textBlob);
     const hasYearSize = raw.some((s) => /\d+\s*[-–]\s*\d+\s*y/i.test(String(s)) || /\b\d+\s*(y|yr|yrs|years?|m|mos?)\b/i.test(String(s)));
     if (hasYearSize) return raw;
-    const textBlob = [p.title, ...(p.tags || []), p.primaryCat, p.subCat, p.description].filter(Boolean).join(' ');
     const looksLikeDefaultAdult = raw.every((s) => ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'Free Size'].includes(String(s).trim()));
+    if (isFootwear) {
+      if (looksLikeDefaultAdult) return [...FOOTWEAR_SIZES];
+      if (raw.every((s) => /^(ind[- ]?|uk[- ]?)?\d{1,2}$/i.test(String(s).trim()))) {
+        const cleaned = raw.map((s) => String(s).trim().replace(/^(ind[- ]?|uk[- ]?)/i, ''));
+        if (raw.some((s) => /^(ind|uk)[- ]?/i.test(String(s))) && cleaned.join(',') === '4,5,6,7,8') {
+          return [...FOOTWEAR_SIZES];
+        }
+        return cleaned;
+      }
+    }
     if (KIDS_TEXT_RE.test(textBlob) && looksLikeDefaultAdult) {
       return [...KIDS_AGE_SIZES];
     }
@@ -2116,7 +2129,7 @@
             <div class="admin-span-2">
               <div class="adm-size-settings">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-                  <label style="font-size:12px;font-weight:700;color:var(--ink-primary);">Size Settings (Kids / Adults / Custom)</label>
+                  <label style="font-size:12px;font-weight:700;color:var(--ink-primary);">Size Settings (Sandals/Shoes / Kids / Adults / Custom)</label>
                   <div style="display:flex;gap:6px;">
                     <button type="button" class="adm-btn adm-btn-edit" id="admSelectAllSizesBtn" style="font-size:11px;padding:3px 8px;">Select All</button>
                     <button type="button" class="adm-btn" id="admClearSizesBtn" style="font-size:11px;padding:3px 8px;">Clear</button>
@@ -2124,12 +2137,13 @@
                 </div>
                 <select id="admSizeType" class="admin-select" style="margin-bottom:4px;">
                   <option value="adults">Adult Dress Sizes (XS, S, M, L, XL, XXL)</option>
+                  <option value="footwear">Sandals &amp; Shoes Sizes (3, 4, 5, 6, 7, 8, 9, 10)</option>
                   <option value="kids">Kids Dress Sizes (1-2 Y to 10-12 Y)</option>
                   <option value="free">Free Size</option>
                 </select>
                 <div class="adm-size-chips" id="admSizePickerGrid"></div>
                 <label style="display:block;font-size:11px;font-weight:600;color:var(--ink-secondary);margin-top:8px;margin-bottom:4px;">Selected Sizes (comma separated)</label>
-                <input type="text" id="admSizes" class="admin-input" value="${escapeHtml(getEffectiveProductSizes(p).join(', '))}" placeholder="1-2 Y, 2-3 Y, ..., 10-12 Y or S, M, L, XL, XXL" />
+                <input type="text" id="admSizes" class="admin-input" value="${escapeHtml(getEffectiveProductSizes(p).join(', '))}" placeholder="3, 4, 5, 6, 7, 8 or 1-2 Y..10-12 Y or S, M, L, XL, XXL" />
               </div>
             </div>
 
@@ -2273,6 +2287,7 @@
       refreshPhotoSlots();
 
       const ADULT_PICKER_OPTIONS = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
+      const FOOTWEAR_PICKER_OPTIONS = ['3', '4', '5', '6', '7', '8', '9', '10'];
       let sizesManuallyEdited = editingProductId !== 'NEW';
 
       function parseAdmSizes() {
@@ -2284,6 +2299,7 @@
 
       function inferSizeType(list) {
         if (list.some((s) => /\d+\s*[-–]\s*\d+\s*y/i.test(s))) return 'kids';
+        if (list.some((s) => /^(ind[- ]?|uk[- ]?)?\d{1,2}$/i.test(s))) return 'footwear';
         if (list.length === 1 && /^free\s*size$/i.test(list[0])) return 'free';
         return 'adults';
       }
@@ -2295,7 +2311,7 @@
         const current = parseAdmSizes();
         const options = mode === 'kids'
           ? KIDS_AGE_SIZES
-          : (mode === 'free' ? ['Free Size'] : ADULT_PICKER_OPTIONS);
+          : (mode === 'footwear' ? FOOTWEAR_PICKER_OPTIONS : (mode === 'free' ? ['Free Size'] : ADULT_PICKER_OPTIONS));
 
         grid.innerHTML = options.map((sz) => {
           const active = current.includes(sz);
@@ -2311,7 +2327,9 @@
               list = list.filter((x) => x !== sz);
             } else {
               list.push(sz);
-              const orderRef = mode === 'kids' ? KIDS_AGE_SIZES : ADULT_PICKER_OPTIONS;
+              const orderRef = mode === 'kids'
+                ? KIDS_AGE_SIZES
+                : (mode === 'footwear' ? FOOTWEAR_PICKER_OPTIONS : ADULT_PICKER_OPTIONS);
               list.sort((a, b) => {
                 const ia = orderRef.indexOf(a);
                 const ib = orderRef.indexOf(b);
@@ -2337,6 +2355,9 @@
           if (mode === 'kids') {
             $('admSizes').value = KIDS_AGE_SIZES.join(', ');
             showToast('Kids sizes (1-2 Y to 10-12 Y) selected');
+          } else if (mode === 'footwear') {
+            $('admSizes').value = FOOTWEAR_SIZES.join(', ');
+            showToast('Footwear sizes (3, 4, 5, 6, 7, 8) selected');
           } else if (mode === 'adults') {
             $('admSizes').value = ADULT_APPAREL_SIZES.join(', ');
             showToast('Adult sizes (S to XXL) selected');
@@ -2351,7 +2372,9 @@
       $('admSelectAllSizesBtn')?.addEventListener('click', () => {
         sizesManuallyEdited = true;
         const mode = $('admSizeType')?.value || 'adults';
-        const all = mode === 'kids' ? KIDS_AGE_SIZES : (mode === 'free' ? ['Free Size'] : ADULT_PICKER_OPTIONS);
+        const all = mode === 'kids'
+          ? KIDS_AGE_SIZES
+          : (mode === 'footwear' ? FOOTWEAR_PICKER_OPTIONS : (mode === 'free' ? ['Free Size'] : ADULT_PICKER_OPTIONS));
         $('admSizes').value = all.join(', ');
         renderAdminSizePicker();
       });
@@ -2367,15 +2390,23 @@
         renderAdminSizePicker();
       });
 
-      $('admTitle')?.addEventListener('input', (e) => {
-        if (sizesManuallyEdited) return;
-        const val = e.target.value || '';
-        if (KIDS_TEXT_RE.test(val) && $('admSizes')) {
+      function maybeAutoDetectSizes() {
+        if (sizesManuallyEdited || !$('admSizes')) return;
+        const val = $('admTitle')?.value || '';
+        const subCatVal = $('admSubCat')?.value || '';
+        if (subCatVal === 'flats' || FOOTWEAR_TEXT_RE.test(val)) {
+          if ($('admSizeType')) $('admSizeType').value = 'footwear';
+          $('admSizes').value = FOOTWEAR_SIZES.join(', ');
+          renderAdminSizePicker();
+        } else if (KIDS_TEXT_RE.test(val)) {
           if ($('admSizeType')) $('admSizeType').value = 'kids';
           $('admSizes').value = KIDS_AGE_SIZES.join(', ');
           renderAdminSizePicker();
         }
-      });
+      }
+
+      $('admTitle')?.addEventListener('input', maybeAutoDetectSizes);
+      $('admSubCat')?.addEventListener('change', maybeAutoDetectSizes);
 
       $('admAddUrlBtn').addEventListener('click', () => {
         const url = $('admImgUrl').value.trim();

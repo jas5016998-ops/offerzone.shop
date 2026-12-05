@@ -250,7 +250,7 @@ window.APP_DATA = {
       offerText: '₹268 with 1 Special Offer',
       rating: '4.2',
       ratingCount: '5,340',
-      sizes: ['IND-4', 'IND-5', 'IND-6', 'IND-7', 'IND-8'],
+      sizes: ['3', '4', '5', '6', '7', '8'],
       styles: ['Pearl White Bow', 'Nude Beige Bow', 'Black Classic'],
       specs: {
         Material: 'Synthetic Leather',
