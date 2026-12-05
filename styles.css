@@ -797,6 +797,7 @@ input {
   right: 0;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   padding: 5px 6px;
   background: linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.92) 45%);
