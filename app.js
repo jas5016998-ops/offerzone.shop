@@ -3546,10 +3546,7 @@
       if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
-    $('headerMenuBtn')?.addEventListener('click', () => {
-      if (state.activeTab === 'categories') showHomepageProducts();
-      else switchTab('categories');
-    });
+    $('headerMenuBtn')?.addEventListener('click', showHomepageProducts);
     $('headerBrandBtn')?.addEventListener('click', showHomepageProducts);
     $('locationBtn')?.addEventListener('click', openLocationSheet);
 
