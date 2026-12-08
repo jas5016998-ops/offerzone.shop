@@ -1,9 +1,23 @@
 (() => {
   const DATA = window.APP_DATA;
-  const STORAGE_KEY = 'offer_zonee_state_v3';
+  const STORAGE_KEY = 'mesho_dhamaka_state_v3';
+  const LEGACY_BRAND_RE = /offer[\s_-]*zonee?/i;
 
   function clone(obj) {
     return JSON.parse(JSON.stringify(obj));
+  }
+
+  function normalizeLegacyBrandSettings(s) {
+    if (!s || typeof s !== 'object') return s;
+    if (LEGACY_BRAND_RE.test(s.storeName || '')) s.storeName = DATA.defaultSettings.storeName;
+    if (LEGACY_BRAND_RE.test(s.domain || '')) s.domain = DATA.defaultSettings.domain;
+    if (LEGACY_BRAND_RE.test(s.supportEmail || '')) s.supportEmail = DATA.defaultSettings.supportEmail;
+    if (s.payment && typeof s.payment === 'object') {
+      if (LEGACY_BRAND_RE.test(s.payment.payeeName || '')) s.payment.payeeName = DATA.defaultSettings.payment.payeeName;
+      if (LEGACY_BRAND_RE.test(s.payment.upiId || '')) s.payment.upiId = DATA.defaultSettings.payment.upiId;
+      if (LEGACY_BRAND_RE.test(s.payment.txNotePrefix || '')) s.payment.txNotePrefix = DATA.defaultSettings.payment.txNotePrefix;
+    }
+    return s;
   }
 
   function loadState() {
@@ -28,9 +42,7 @@
                 ...((parsed.settings && parsed.settings.payment) || {})
               }
             };
-            if (s.domain === 'offer-zonee.shop') s.domain = 'offerzonee.shop';
-            if (s.supportEmail === 'support@offer-zonee.shop') s.supportEmail = 'support@offerzonee.shop';
-            return s;
+            return normalizeLegacyBrandSettings(s);
           })(),
           cart: Array.isArray(parsed.cart) ? parsed.cart : clone(DATA.defaultCart),
           wishlist: Array.isArray(parsed.wishlist) ? parsed.wishlist : [],
@@ -325,9 +337,6 @@
         }
         if (data.catalog.settings) {
           const cloudPay = data.catalog.settings.payment || {};
-          if (cloudPay.txNotePrefix === 'Paying To OfferZone ORDER') {
-            cloudPay.txNotePrefix = 'OrderNo: ';
-          }
           const mergedSettings = {
             ...clone(DATA.defaultSettings),
             ...data.catalog.settings,
@@ -336,13 +345,7 @@
               ...cloudPay
             }
           };
-          if (mergedSettings.domain === 'offer-zonee.shop') {
-            mergedSettings.domain = 'offerzonee.shop';
-          }
-          if (mergedSettings.supportEmail === 'support@offer-zonee.shop') {
-            mergedSettings.supportEmail = 'support@offerzonee.shop';
-          }
-          state.settings = mergedSettings;
+          state.settings = normalizeLegacyBrandSettings(mergedSettings);
           changed = true;
         }
       }
@@ -1541,7 +1544,7 @@
     const coCartBtn = $('coCartBtn');
 
     if (!directCheckoutItem && state.cart.length === 0 && checkoutStep !== 4) {
-      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">Offer Zonee</span>';
+      $('cartHeaderTitle').innerHTML = `<span class="co-brand-wordmark">${escapeHtml(state.settings.storeName || 'mesho-dhamaka')}</span>`;
       stepPill.classList.add('hidden');
       if (coWishBtn) coWishBtn.classList.remove('hidden');
       if (coCartBtn) coCartBtn.classList.remove('hidden');
@@ -1564,7 +1567,7 @@
     const totals = calcCartTotals();
 
     if (checkoutStep === 1) {
-      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">Offer Zonee</span>';
+      $('cartHeaderTitle').innerHTML = `<span class="co-brand-wordmark">${escapeHtml(state.settings.storeName || 'mesho-dhamaka')}</span>`;
       stepPill.classList.add('hidden');
       if (coWishBtn) coWishBtn.classList.remove('hidden');
       if (coCartBtn) coCartBtn.classList.remove('hidden');
@@ -1696,7 +1699,7 @@
         });
       });
     } else if (checkoutStep === 2) {
-      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">Offer Zonee</span>';
+      $('cartHeaderTitle').innerHTML = `<span class="co-brand-wordmark">${escapeHtml(state.settings.storeName || 'mesho-dhamaka')}</span>`;
       stepPill.classList.add('hidden');
       if (coWishBtn) coWishBtn.classList.remove('hidden');
       if (coCartBtn) coCartBtn.classList.remove('hidden');
@@ -1860,7 +1863,7 @@
         draftUtr = e.target.value;
       });
     } else if (checkoutStep === 4) {
-      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">Offer Zonee</span>';
+      $('cartHeaderTitle').innerHTML = `<span class="co-brand-wordmark">${escapeHtml(state.settings.storeName || 'mesho-dhamaka')}</span>`;
       stepPill.classList.add('hidden');
       if (coWishBtn) coWishBtn.classList.add('hidden');
       if (coCartBtn) coCartBtn.classList.add('hidden');
@@ -3044,7 +3047,7 @@
 
   function renderAdminPayments(body) {
     const p = state.settings.payment || clone(DATA.defaultSettings.payment);
-    const previewQr = p.qrImage || `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(`upi://pay?pa=${p.upiId || 'offerzonee@ybl'}&pn=${p.payeeName || 'Offer Zonee'}&cu=INR`)}`;
+    const previewQr = p.qrImage || `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(`upi://pay?pa=${p.upiId || 'mesho-dhamaka@ybl'}&pn=${p.payeeName || 'mesho-dhamaka'}&cu=INR`)}`;
 
     body.innerHTML = `
       <div class="admin-card">
@@ -3058,7 +3061,7 @@
           </div>
           <div>
             <label style="font-size:12px;font-weight:600;">Merchant / Payee Name (Shown in PhonePe/Paytm)</label>
-            <input type="text" id="payPayeeName" class="admin-input" required value="${escapeHtml(p.payeeName || 'OfferZone')}" placeholder="OfferZone" />
+            <input type="text" id="payPayeeName" class="admin-input" required value="${escapeHtml(p.payeeName || 'mesho-dhamaka')}" placeholder="mesho-dhamaka" />
           </div>
           <div class="admin-span-2">
             <label style="font-size:12px;font-weight:600;">UPI Payment Note Prefix (Shown in Paytm/PhonePe)</label>
@@ -3131,8 +3134,8 @@
 
     function refreshLiveQrPreview() {
       if (pendingQrData || !$('payQrPreview')) return;
-      const liveUpi = ($('payUpiId')?.value || p.upiId || 'offerzonee@ybl').trim();
-      const liveName = ($('payPayeeName')?.value || p.payeeName || 'Offer Zonee').trim();
+      const liveUpi = ($('payUpiId')?.value || p.upiId || 'mesho-dhamaka@ybl').trim();
+      const liveName = ($('payPayeeName')?.value || p.payeeName || 'mesho-dhamaka').trim();
       $('payQrPreview').src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(`upi://pay?pa=${liveUpi}&pn=${liveName}&cu=INR`)}`;
     }
 
@@ -3181,7 +3184,7 @@
 
       state.settings.payment = {
         upiId: upiVal,
-        payeeName: $('payPayeeName').value.trim() || 'OfferZone',
+        payeeName: $('payPayeeName').value.trim() || 'mesho-dhamaka',
         txNotePrefix: $('payTxNotePrefix').value,
         qrImage: pendingQrData,
         enableGpay: $('payEnGpay').checked,
@@ -3293,8 +3296,8 @@
       state.settings = {
         ...state.settings,
         metaPixelId: $('setPixelId').value.trim(),
-        storeName: $('setStoreName').value.trim() || 'Offer Zonee',
-        domain: $('setDomain').value.trim() || 'offerzonee.shop',
+        storeName: $('setStoreName').value.trim() || 'mesho-dhamaka',
+        domain: $('setDomain').value.trim() || 'mesho-dhamaka.shop',
         supportEmail: $('setEmail').value.trim(),
         supportPhone: $('setPhone').value.trim(),
         returnDays: $('setReturnDays').value.trim() || '7 Days',
@@ -3314,7 +3317,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'offer-zonee-backup.json';
+      a.download = 'mesho-dhamaka-backup.json';
       a.click();
       URL.revokeObjectURL(url);
       showToast('Backup downloaded!');
@@ -3417,14 +3420,14 @@
           Share your referral code with friends. You earn <strong>₹100 cashback</strong> on their first order!
         </p>
         <div style="background:#FCEEF8;border:1.5px dashed var(--meesho-purple);border-radius:10px;padding:11px;font-weight:800;color:var(--meesho-purple);letter-spacing:1px;margin-bottom:12px;">
-          OFFERZONEE100
+          MESHO-DHAMAKA100
         </div>
         <button class="pdp-btn-solid" id="copyReferBtn" style="width:100%;">Copy Referral Code</button>
       </div>
     `, 'refer');
     $('copyReferBtn').addEventListener('click', () => {
-      navigator.clipboard?.writeText('OFFERZONEE100').catch(() => {});
-      showToast('Referral code OFFERZONEE100 copied!');
+      navigator.clipboard?.writeText('MESHO-DHAMAKA100').catch(() => {});
+      showToast('Referral code MESHO-DHAMAKA100 copied!');
       closeSheet();
     });
   }
@@ -3540,8 +3543,11 @@
       if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
-    $('profileBtn')?.addEventListener('click', showHomepageProducts);
-    $('referBtn')?.addEventListener('click', showHomepageProducts);
+    $('headerMenuBtn')?.addEventListener('click', () => {
+      if (state.activeTab === 'categories') showHomepageProducts();
+      else switchTab('categories');
+    });
+    $('headerBrandBtn')?.addEventListener('click', showHomepageProducts);
     $('locationBtn')?.addEventListener('click', openLocationSheet);
 
     $('wishlistHeaderBtn').addEventListener('click', showHomepageProducts);
@@ -3592,8 +3598,8 @@
       }
 
       function buildFallbackPayload() {
-        const pa = (payCfg.upiId || 'offerzonee@ybl').trim();
-        const pn = (payCfg.payeeName || 'OfferZone').trim();
+        const pa = (payCfg.upiId || 'mesho-dhamaka@ybl').trim();
+        const pn = (payCfg.payeeName || 'mesho-dhamaka').trim();
         const prefix = payCfg.txNotePrefix !== undefined ? String(payCfg.txNotePrefix) : 'OrderNo: ';
         const tn = `${prefix}${orderRef}`.trim();
         const amFixed = Number(amount).toFixed(2);

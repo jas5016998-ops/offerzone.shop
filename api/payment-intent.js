@@ -2,6 +2,7 @@ import { get } from '@vercel/blob';
 
 const CATALOG_PATH = 'store/catalog.json';
 const PAYTM_CASH_WALLET_SIGN = 'AAuN7izDWN5cb8A5scnUiNME+LkZqI2DWgkXlN1McoP6WZABa/KkFTiLvuPRP6/nWK8BPg/rPhb+u4QMrUEX10UsANTDbJaALcSM9b8Wk218X+55T/zOzb7xoiB+BcX8yYuYayELImXJHIgL/c7nkAnHrwUCmbM97nRbCVVRvU0ku3Tr';
+const LEGACY_BRAND_RE = /offer[\s_-]*zonee?/i;
 
 async function readCatalog() {
   try {
@@ -29,9 +30,12 @@ export default async function handler(req, res) {
 
     const catalog = await readCatalog();
     const payCfg = (catalog && catalog.settings && catalog.settings.payment) || {};
-    const pa = String(payCfg.upiId || body.fallbackUpiId || 'offerzonee@ybl').trim();
-    const pn = String(payCfg.payeeName || 'OfferZone').trim();
-    const prefix = payCfg.txNotePrefix !== undefined ? String(payCfg.txNotePrefix) : 'OrderNo: ';
+    const rawPa = String(payCfg.upiId || body.fallbackUpiId || 'mesho-dhamaka@ybl').trim();
+    const pa = LEGACY_BRAND_RE.test(rawPa) ? 'mesho-dhamaka@ybl' : rawPa;
+    const rawPn = String(payCfg.payeeName || 'mesho-dhamaka').trim();
+    const pn = LEGACY_BRAND_RE.test(rawPn) ? 'mesho-dhamaka' : rawPn;
+    const rawPrefix = payCfg.txNotePrefix !== undefined ? String(payCfg.txNotePrefix) : 'OrderNo: ';
+    const prefix = LEGACY_BRAND_RE.test(rawPrefix) ? 'OrderNo: ' : rawPrefix;
     const tr = String(body.orderRef || Math.floor(1000000000 + Math.random() * 9000000000));
     const tn = `${prefix}${tr}`.trim();
     const amFixed = amountNum.toFixed(2);

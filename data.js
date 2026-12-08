@@ -1,8 +1,8 @@
 window.APP_DATA = {
   defaultSettings: {
-    storeName: 'Offer Zonee',
-    domain: 'offerzonee.shop',
-    supportEmail: 'support@offerzonee.shop',
+    storeName: 'mesho-dhamaka',
+    domain: 'mesho-dhamaka.shop',
+    supportEmail: 'support@mesho-dhamaka.shop',
     supportPhone: '+91 98765 43210',
     businessAddress: 'Shop 12, Flora Fountain, Fort, Mumbai, Maharashtra - 400001, India',
     businessHours: 'Mon - Sat, 10:00 AM - 7:00 PM IST',
@@ -11,8 +11,8 @@ window.APP_DATA = {
     shippingWindow: '3 - 5 Business Days',
     codAvailable: false,
     payment: {
-      upiId: 'offerzonee@ybl',
-      payeeName: 'OfferZone',
+      upiId: 'mesho-dhamaka@ybl',
+      payeeName: 'mesho-dhamaka',
       txNotePrefix: 'OrderNo: ',
       qrImage: '',
       enableGpay: true,
