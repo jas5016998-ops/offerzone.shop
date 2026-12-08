@@ -511,8 +511,9 @@
     $('cartBadge').classList.toggle('hidden', count === 0);
     $('pdpCartBadge').classList.toggle('hidden', count === 0);
     if ($('coCartBadge')) {
-      $('coCartBadge').textContent = count;
-      $('coCartBadge').classList.toggle('hidden', count === 0);
+      const coCount = count > 0 ? count : (directCheckoutItem ? (directCheckoutItem.qty || 1) : 0);
+      $('coCartBadge').textContent = coCount;
+      $('coCartBadge').classList.toggle('hidden', coCount === 0);
     }
 
     const wCount = state.wishlist.length;
@@ -955,7 +956,7 @@
     pdpSelectedSize = effectiveSizes[0] || 'Free Size';
     pdpSelectedStyle = (p.styles && p.styles[0]) || 'Standard';
 
-    $('pdpHeaderTitle').textContent = p.title;
+    $('pdpHeaderTitle').innerHTML = '<span class="co-brand-wordmark">meesho</span>';
     renderPdpBody();
     $('pdpOverlay').classList.remove('hidden');
     syncOverlayScrollLock();
@@ -1539,6 +1540,7 @@
   let draftCustomer = { name: '', phone: '', addressLine: '', pin: '', city: '' };
 
   function renderCartOverlay() {
+    updateBadges();
     const body = $('cartBody');
     const footer = $('cartFooter');
     const stepPill = $('checkoutStepPill');
@@ -1546,7 +1548,7 @@
     const coCartBtn = $('coCartBtn');
 
     if (!directCheckoutItem && state.cart.length === 0 && checkoutStep !== 4) {
-      $('cartHeaderTitle').innerHTML = `<span class="co-brand-wordmark">${escapeHtml(state.settings.storeName || 'mesho-dhamaka')}</span>`;
+      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">meesho</span>';
       stepPill.classList.add('hidden');
       if (coWishBtn) coWishBtn.classList.remove('hidden');
       if (coCartBtn) coCartBtn.classList.remove('hidden');
@@ -1569,7 +1571,7 @@
     const totals = calcCartTotals();
 
     if (checkoutStep === 1) {
-      $('cartHeaderTitle').innerHTML = `<span class="co-brand-wordmark">${escapeHtml(state.settings.storeName || 'mesho-dhamaka')}</span>`;
+      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">meesho</span>';
       stepPill.classList.add('hidden');
       if (coWishBtn) coWishBtn.classList.remove('hidden');
       if (coCartBtn) coCartBtn.classList.remove('hidden');
@@ -1701,7 +1703,7 @@
         });
       });
     } else if (checkoutStep === 2) {
-      $('cartHeaderTitle').innerHTML = `<span class="co-brand-wordmark">${escapeHtml(state.settings.storeName || 'mesho-dhamaka')}</span>`;
+      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">meesho</span>';
       stepPill.classList.add('hidden');
       if (coWishBtn) coWishBtn.classList.remove('hidden');
       if (coCartBtn) coCartBtn.classList.remove('hidden');
@@ -1738,11 +1740,10 @@
         </div>
       `;
     } else if (checkoutStep === 3) {
-      $('cartHeaderTitle').textContent = 'Payment';
-      stepPill.classList.remove('hidden');
-      stepPill.innerHTML = '<span class="ms-safe-pill">🛡️ 100% SAFE</span>';
-      if (coWishBtn) coWishBtn.classList.add('hidden');
-      if (coCartBtn) coCartBtn.classList.add('hidden');
+      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">meesho</span>';
+      stepPill.classList.add('hidden');
+      if (coWishBtn) coWishBtn.classList.remove('hidden');
+      if (coCartBtn) coCartBtn.classList.remove('hidden');
       footer.classList.remove('hidden');
 
       const payCfg = state.settings.payment || DATA.defaultSettings.payment;
@@ -1865,10 +1866,10 @@
         draftUtr = e.target.value;
       });
     } else if (checkoutStep === 4) {
-      $('cartHeaderTitle').innerHTML = `<span class="co-brand-wordmark">${escapeHtml(state.settings.storeName || 'mesho-dhamaka')}</span>`;
+      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">meesho</span>';
       stepPill.classList.add('hidden');
-      if (coWishBtn) coWishBtn.classList.add('hidden');
-      if (coCartBtn) coCartBtn.classList.add('hidden');
+      if (coWishBtn) coWishBtn.classList.remove('hidden');
+      if (coCartBtn) coCartBtn.classList.remove('hidden');
       footer.classList.add('hidden');
 
       const latest = state.orders[0];
@@ -3560,6 +3561,7 @@
       selectedDeliveryMethod = 'standard';
       openCartOverlay(1, true);
     });
+    $('pdpWishlistBtn')?.addEventListener('click', showHomepageProducts);
     $('pdpCartBtn').addEventListener('click', () => {
       directCheckoutItem = null;
       selectedDeliveryMethod = 'standard';
@@ -3841,7 +3843,7 @@
     }
 
     $('pdpBackBtn').addEventListener('click', () => closePdp(true));
-    $('pdpShareBtn').addEventListener('click', () => showToast(`Shared ${currentPdp.id} link!`));
+    $('pdpShareBtn')?.addEventListener('click', () => showToast(`Shared ${currentPdp.id} link!`));
 
     $('pdpAddToCartBtn').addEventListener('click', () => {
       addToCart(currentPdp, pdpSelectedSize, pdpSelectedStyle);

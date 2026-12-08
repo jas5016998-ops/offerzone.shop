@@ -1308,7 +1308,7 @@ input {
 .overlay-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .step-pill {
@@ -1943,10 +1943,10 @@ input {
 }
 
 .co-brand-wordmark {
-  color: #9F2089;
-  font-size: 20px;
+  color: #580C48;
+  font-size: 24px;
   font-weight: 800;
-  letter-spacing: -0.4px;
+  letter-spacing: -0.6px;
   line-height: 1;
 }
 
