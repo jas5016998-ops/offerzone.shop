@@ -3,24 +3,38 @@
   const STORAGE_KEY = 'mesho_dhamaka_state_v3';
   const LEGACY_BRAND_RE = /offer[\s_-]*zonee?/i;
   const ADMIN_AUTH_KEY = 'mesho_dhamaka_admin_auth_v1';
+  const ADMIN_TOKEN_KEY = 'mesho_dhamaka_admin_token_v1';
   const ADMIN_FALLBACK_HASH = 'ec644cc73871aa75b99939c156eaf5e034773db24eeedd9529346a9b28d0a9aa';
 
   function isAdminRoutePath() {
     return /^\/admin\/?$/i.test(window.location.pathname || '');
   }
 
+  function getAdminToken() {
+    try {
+      return sessionStorage.getItem(ADMIN_TOKEN_KEY) || '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   function isAdminAuthenticated() {
     try {
-      return sessionStorage.getItem(ADMIN_AUTH_KEY) === '1';
+      return sessionStorage.getItem(ADMIN_AUTH_KEY) === '1' && Boolean(getAdminToken());
     } catch (_) {
       return false;
     }
   }
 
-  function setAdminAuthenticated(val) {
+  function setAdminAuthenticated(val, token = '') {
     try {
-      if (val) sessionStorage.setItem(ADMIN_AUTH_KEY, '1');
-      else sessionStorage.removeItem(ADMIN_AUTH_KEY);
+      if (val) {
+        sessionStorage.setItem(ADMIN_AUTH_KEY, '1');
+        if (token) sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
+      } else {
+        sessionStorage.removeItem(ADMIN_AUTH_KEY);
+        sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+      }
     } catch (_) {}
   }
 
@@ -42,16 +56,22 @@
       });
       if (res.ok) {
         const data = await res.json().catch(() => null);
-        return Boolean(data && data.ok);
+        if (data && data.ok && data.token) {
+          return { ok: true, token: data.token };
+        }
+        return { ok: false, token: '' };
       }
       if (res.status === 401 || res.status === 400) {
-        return false;
+        return { ok: false, token: '' };
       }
     } catch (_) {
       // Fall through to offline hash check for pure static local preview
     }
     const hex = await sha256HexClient(password);
-    return hex === ADMIN_FALLBACK_HASH;
+    if (hex === ADMIN_FALLBACK_HASH) {
+      return { ok: true, token: 'offline' };
+    }
+    return { ok: false, token: '' };
   }
 
   function clone(obj) {
@@ -73,7 +93,7 @@
 
   function loadState() {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('offer_zonee_state_v3');
       if (saved) {
         const parsed = JSON.parse(saved);
         return {
@@ -248,9 +268,14 @@
 
   async function postStateApi(payload, opts = {}) {
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      const token = getAdminToken();
+      if (token && token !== 'offline') {
+        headers['x-admin-token'] = token;
+      }
       const res = await fetch('/api/state', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         keepalive: Boolean(opts.keepalive),
         body: JSON.stringify(payload)
       });
@@ -260,6 +285,13 @@
           const errJson = await res.json();
           errText = errJson?.error || '';
         } catch (_) {}
+        if (res.status === 401 && payload?.action !== 'place_order') {
+          setAdminAuthenticated(false);
+          if (!$('adminOverlay')?.classList.contains('hidden')) {
+            renderAdminDashboard();
+          }
+          showToast('Admin session expired — please log in again');
+        }
         return { ok: false, status: res.status, error: errText };
       }
       return await res.json();
@@ -293,7 +325,8 @@
     lastCloudWriteAt = Date.now();
     const resp = await postStateApi({
       action: 'save_product',
-      product
+      product,
+      seedProducts: state.products
     });
     if (resp.ok) {
       lastCloudWriteAt = Date.now();
@@ -303,9 +336,6 @@
         saveState();
       }
       return true;
-    }
-    if (resp.status === 400 && /unknown action/i.test(resp.error || '')) {
-      return syncCatalogToCloud();
     }
     if (window.location.hostname !== '127.0.0.1' && window.location.hostname !== 'localhost') {
       showToast(resp.status === 413
@@ -326,35 +356,35 @@
       lastCloudWriteAt = Date.now();
       return true;
     }
-    return syncCatalogToCloud();
+    return false;
   }
 
   async function deleteProductInCloud(pid) {
     lastCloudWriteAt = Date.now();
     const resp = await postStateApi({
       action: 'delete_product',
-      id: pid
+      id: pid,
+      confirmDelete: true
     });
     if (resp.ok) {
       lastCloudWriteAt = Date.now();
       return true;
     }
-    return syncCatalogToCloud();
+    return false;
   }
 
   async function syncSettingsToCloud() {
     lastCloudWriteAt = Date.now();
     const resp = await postStateApi({
       action: 'save_settings',
-      settings: state.settings
+      settings: state.settings,
+      seedProducts: state.products
     });
     if (resp.ok) {
       lastCloudWriteAt = Date.now();
       return true;
     }
-    // Fallback to save_catalog if older backend route doesn't support save_settings yet
-    const fallbackOk = await syncCatalogToCloud();
-    return fallbackOk;
+    return false;
   }
 
   async function syncOrdersToCloud() {
@@ -362,6 +392,34 @@
       action: 'save_orders',
       orders: state.orders
     });
+  }
+
+  async function updateOrderStatusInCloud(orderId, status) {
+    lastCloudWriteAt = Date.now();
+    const resp = await postStateApi({
+      action: 'update_order_status',
+      orderId,
+      status
+    });
+    if (resp.ok) {
+      lastCloudWriteAt = Date.now();
+      return true;
+    }
+    return false;
+  }
+
+  async function deleteOrderInCloud(orderId) {
+    lastCloudWriteAt = Date.now();
+    const resp = await postStateApi({
+      action: 'delete_order',
+      orderId,
+      confirmDelete: true
+    });
+    if (resp.ok) {
+      lastCloudWriteAt = Date.now();
+      return true;
+    }
+    return false;
   }
 
   async function loadFromCloud(isBackground = false) {
@@ -2266,9 +2324,9 @@
         submitBtn.textContent = 'Verifying...';
       }
 
-      const ok = await verifyAdminPassword(val);
-      if (ok) {
-        setAdminAuthenticated(true);
+      const authRes = await verifyAdminPassword(val);
+      if (authRes.ok) {
+        setAdminAuthenticated(true, authRes.token);
         showToast('Admin login successful!');
         renderAdminDashboard();
       } else {
@@ -3128,6 +3186,16 @@
     body.querySelectorAll('[data-del-pid]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const pid = btn.dataset.delPid;
+        const prod = getProduct(pid);
+        if (!confirm(`Delete product "${prod?.title || pid}" (${pid})? This cannot be undone.`)) {
+          return;
+        }
+        const synced = await deleteProductInCloud(pid);
+        if (!synced) {
+          showToast('Cloud delete failed — please retry');
+          loadFromCloud(false);
+          return;
+        }
         state.products = state.products.filter((x) => x.id !== pid);
         state.cart = state.cart.filter((c) => c.productId !== pid);
         state.wishlist = state.wishlist.filter((w) => w !== pid);
@@ -3135,8 +3203,7 @@
         updateBadges();
         renderHomeProducts();
         renderAdminDashboard();
-        const synced = await deleteProductInCloud(pid);
-        showToast(synced ? `Deleted product ${pid}` : `Deleted ${pid} locally — cloud sync failed`);
+        showToast(`Deleted product ${pid}`);
       });
     });
   }
@@ -3178,20 +3245,31 @@
     `;
 
     body.querySelectorAll('[data-ord-status]').forEach((sel) => {
-      sel.addEventListener('change', () => {
+      sel.addEventListener('change', async () => {
         const idx = Number(sel.dataset.ordStatus);
-        state.orders[idx].status = sel.value;
+        const ord = state.orders[idx];
+        if (!ord) return;
+        ord.status = sel.value;
         saveState();
-        syncOrdersToCloud();
-        showToast(`Order #${state.orders[idx].orderId} -> ${sel.value}`);
+        await updateOrderStatusInCloud(ord.orderId, sel.value);
+        showToast(`Order #${ord.orderId} -> ${sel.value}`);
       });
     });
 
     body.querySelectorAll('[data-ord-del]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.orders.splice(Number(btn.dataset.ordDel), 1);
+      btn.addEventListener('click', async () => {
+        const idx = Number(btn.dataset.ordDel);
+        const ord = state.orders[idx];
+        if (!ord) return;
+        if (!confirm(`Delete order #${ord.orderId}?`)) return;
+        const ok = await deleteOrderInCloud(ord.orderId);
+        if (!ok) {
+          showToast('Cloud order delete failed — please retry');
+          loadFromCloud(false);
+          return;
+        }
+        state.orders.splice(idx, 1);
         saveState();
-        syncOrdersToCloud();
         renderAdminDashboard();
         showToast('Order deleted');
       });
@@ -3431,10 +3509,9 @@
       </div>
 
       <div class="admin-card">
-        <div class="admin-card-title"><span>Store Backup &amp; Reset</span></div>
+        <div class="admin-card-title"><span>Store Backup</span></div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           <button class="adm-btn adm-btn-green" id="exportStoreBtn">⬇ Export Store Backup (JSON)</button>
-          <button class="adm-btn adm-btn-del" id="resetDemoBtn">↺ Reset Store to Default Demo</button>
         </div>
       </div>
     `;
@@ -3474,25 +3551,6 @@
       a.click();
       URL.revokeObjectURL(url);
       showToast('Backup downloaded!');
-    });
-
-    $('resetDemoBtn').addEventListener('click', async () => {
-      if (!confirm('Reset all store products, orders, and settings back to default demo?')) return;
-      localStorage.removeItem(STORAGE_KEY);
-      state = loadState();
-      syncTimersFromProducts();
-      saveState();
-      lastCloudWriteAt = Date.now();
-      const resp = await postStateApi({
-        action: 'reset_all',
-        products: state.products,
-        settings: state.settings,
-        orders: state.orders
-      });
-      updateBadges();
-      renderHomeProducts();
-      renderAdminDashboard();
-      showToast(resp?.ok ? 'Reset to default catalog & synced!' : 'Reset locally — cloud sync failed');
     });
   }
 
