@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261208c" />
+  <link rel="stylesheet" href="styles.css?v=20261208d" />
 </head>
 <body>
   <!-- Global Pull-To-Refresh Indicator for Mobile Browsers -->
@@ -108,14 +108,27 @@
 
       <!-- TAB 1: HOME -->
       <section class="tab-view active" id="view-home">
-        <!-- Primary Category Tabs Row -->
-        <div class="primary-cats-scroll" id="primaryCatsRow"></div>
-
-        <!-- Subtle Pink Divider Glow under For You -->
-        <div class="cat-pink-divider"></div>
-
-        <!-- Sub-category Thumbnails Row -->
-        <div class="sub-cats-scroll" id="subCatsRow"></div>
+        <!-- Home Promo 3-Banner Slider -->
+        <div class="home-promo">
+          <div class="banner-carousel-wrapper" id="homeBannerCarousel">
+            <div class="carousel-inner" id="homeBannerTrack">
+              <div class="carousel-item active">
+                <img src="assets/banner-1.jpg?v=20261208d" alt="Meesho Maha Indian Diwali Sale - Up to 70% off" class="banner-slide-img" />
+              </div>
+              <div class="carousel-item">
+                <img src="assets/banner-2.jpg?v=20261208d" alt="Meesho Mega Blockbuster Sale - Up to 80% off" class="banner-slide-img" />
+              </div>
+              <div class="carousel-item">
+                <img src="assets/banner-3.jpg?v=20261208d" alt="Meesho Mega Blockbuster Sale - Saal Ke Sabse Kum Daam" class="banner-slide-img" />
+              </div>
+            </div>
+            <div class="carousel-dots" id="homeBannerDots">
+              <button type="button" class="carousel-dot active" data-slide="0" aria-label="Banner 1"></button>
+              <button type="button" class="carousel-dot" data-slide="1" aria-label="Banner 2"></button>
+              <button type="button" class="carousel-dot" data-slide="2" aria-label="Banner 3"></button>
+            </div>
+          </div>
+        </div>
 
         <!-- Live Flash Deal Countdown Strip -->
         <div class="home-deal-ticker" id="homeDealTicker">
@@ -419,7 +432,7 @@
 
   </div>
 
-  <script src="data.js?v=20261208c"></script>
-  <script src="app.js?v=20261208c"></script>
+  <script src="data.js?v=20261208d"></script>
+  <script src="app.js?v=20261208d"></script>
 </body>
 </html>

@@ -544,6 +544,7 @@
   // ================= RENDER HOME CATEGORIES =================
   function renderPrimaryCategories() {
     const row = $('primaryCatsRow');
+    if (!row) return;
     row.innerHTML = DATA.primaryCategories.map((cat) => {
       const isActive = state.activePrimary === cat.id;
       return `
@@ -580,6 +581,7 @@
 
   function renderSubCategories() {
     const row = $('subCatsRow');
+    if (!row) return;
     row.innerHTML = DATA.subCategories.map((sub) => {
       const isActive = state.activeSub === sub.id;
       return `
