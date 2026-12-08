@@ -1,35 +1,8 @@
-import { get, put } from '@vercel/blob';
 import { isAuthorizedAdminRequest } from './_auth.js';
+import { placeOrderInStore, readJsonStore, saveMediaBase64, writeJsonStore } from './_storage.js';
 
-const CATALOG_PATH = 'store/catalog.json';
-const ORDERS_PATH = 'store/orders.json';
-
-async function readJsonBlob(pathname) {
-  try {
-    const result = await get(pathname, { access: 'private', useCache: false });
-    if (result === null || result?.statusCode === 404) {
-      return null;
-    }
-    if (result.statusCode !== 200 || !result.stream) {
-      throw new Error(`Failed to read blob ${pathname} (status ${result.statusCode ?? 'unknown'})`);
-    }
-    return await new Response(result.stream).json();
-  } catch (err) {
-    if (err?.name === 'BlobNotFoundError' || err?.statusCode === 404) {
-      return null;
-    }
-    throw err;
-  }
-}
-
-async function writeJsonBlob(pathname, data) {
-  await put(pathname, JSON.stringify(data), {
-    access: 'private',
-    allowOverwrite: true,
-    addRandomSuffix: false,
-    contentType: 'application/json'
-  });
-}
+const CATALOG_KEY = 'catalog';
+const ORDERS_KEY = 'orders';
 
 async function offloadDataUrl(dataUrl, keyBase) {
   const match = typeof dataUrl === 'string' && dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
@@ -37,12 +10,7 @@ async function offloadDataUrl(dataUrl, keyBase) {
   const mime = match[1];
   const ext = mime.includes('png') ? 'png' : (mime.includes('webp') ? 'webp' : 'jpg');
   const pathname = `media/${keyBase}.${ext}`;
-  await put(pathname, Buffer.from(match[2], 'base64'), {
-    access: 'private',
-    allowOverwrite: true,
-    addRandomSuffix: false,
-    contentType: mime
-  });
+  await saveMediaBase64(pathname, mime, match[2]);
   return `/api/media?p=${encodeURIComponent(pathname)}`;
 }
 
@@ -113,11 +81,11 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const scope = req.query?.scope || 'all';
-      const catalog = await readJsonBlob(CATALOG_PATH);
+      const catalog = await readJsonStore(CATALOG_KEY);
       if (scope === 'catalog') {
         return res.status(200).json({ ok: true, catalog });
       }
-      const ordersData = await readJsonBlob(ORDERS_PATH);
+      const ordersData = await readJsonStore(ORDERS_KEY);
       return res.status(200).json({
         ok: true,
         catalog,
@@ -133,13 +101,7 @@ export default async function handler(req, res) {
         if (!body.order || !body.order.orderId) {
           return res.status(400).json({ ok: false, error: 'order is required' });
         }
-        const existing = await readJsonBlob(ORDERS_PATH);
-        const list = Array.isArray(existing?.orders)
-          ? existing.orders
-          : (Array.isArray(body.fallbackOrders) ? body.fallbackOrders : []);
-        const filtered = list.filter((o) => o.orderId !== body.order.orderId);
-        const nextOrders = [body.order, ...filtered];
-        await writeJsonBlob(ORDERS_PATH, { orders: nextOrders, updatedAt: Date.now() });
+        const nextOrders = await placeOrderInStore(body.order);
         return res.status(200).json({ ok: true, orders: nextOrders });
       }
 
@@ -155,7 +117,7 @@ export default async function handler(req, res) {
         if (!Array.isArray(body.products) || !body.settings) {
           return res.status(400).json({ ok: false, error: 'products and settings are required' });
         }
-        const existingCatalog = await readJsonBlob(CATALOG_PATH);
+        const existingCatalog = await readJsonStore(CATALOG_KEY);
         const normalizedIncoming = [];
         for (const prod of body.products) {
           normalizedIncoming.push(await normalizeProductMedia(prod));
@@ -178,7 +140,7 @@ export default async function handler(req, res) {
           settings: mergedSettings,
           updatedAt: Date.now()
         };
-        await writeJsonBlob(CATALOG_PATH, catalogPayload);
+        await writeJsonStore(CATALOG_KEY, catalogPayload);
         return res.status(200).json({ ok: true, products: mergedProducts, updatedAt: catalogPayload.updatedAt });
       }
 
@@ -186,7 +148,7 @@ export default async function handler(req, res) {
         if (!body.product || !body.product.id) {
           return res.status(400).json({ ok: false, error: 'product object with id is required' });
         }
-        const existingCatalog = await readJsonBlob(CATALOG_PATH);
+        const existingCatalog = await readJsonStore(CATALOG_KEY);
         const list = existingCatalog === null
           ? (Array.isArray(body.seedProducts) ? [...body.seedProducts] : [])
           : (Array.isArray(existingCatalog.products) ? [...existingCatalog.products] : []);
@@ -206,12 +168,12 @@ export default async function handler(req, res) {
           settings: existingCatalog?.settings || body.settings || {},
           updatedAt: Date.now()
         };
-        await writeJsonBlob(CATALOG_PATH, catalogPayload);
+        await writeJsonStore(CATALOG_KEY, catalogPayload);
         return res.status(200).json({ ok: true, product: normalized, updatedAt: catalogPayload.updatedAt });
       }
 
       if (action === 'migrate_media') {
-        const existingCatalog = await readJsonBlob(CATALOG_PATH);
+        const existingCatalog = await readJsonStore(CATALOG_KEY);
         if (existingCatalog === null) {
           return res.status(200).json({ ok: true, migratedThisBatch: 0, remaining: 0, productCount: 0 });
         }
@@ -233,7 +195,7 @@ export default async function handler(req, res) {
           }
         }
         if (migratedThisBatch > 0) {
-          await writeJsonBlob(CATALOG_PATH, {
+          await writeJsonStore(CATALOG_KEY, {
             products: list,
             settings: existingCatalog.settings || {},
             updatedAt: Date.now()
@@ -255,11 +217,13 @@ export default async function handler(req, res) {
         if (!pid) {
           return res.status(400).json({ ok: false, error: 'productId is required' });
         }
-        const existingCatalog = await readJsonBlob(CATALOG_PATH);
-        if (existingCatalog === null || !Array.isArray(existingCatalog.products)) {
+        const existingCatalog = await readJsonStore(CATALOG_KEY);
+        const existingList = existingCatalog === null
+          ? (Array.isArray(body.seedProducts) ? [...body.seedProducts] : null)
+          : (Array.isArray(existingCatalog.products) ? existingCatalog.products : null);
+        if (!Array.isArray(existingList)) {
           return res.status(404).json({ ok: false, error: 'Catalog not initialized' });
         }
-        const existingList = existingCatalog.products;
         const targetExists = existingList.some((p) => p && p.id === pid);
         if (!targetExists) {
           return res.status(404).json({ ok: false, error: 'Product not found in cloud catalog' });
@@ -270,10 +234,10 @@ export default async function handler(req, res) {
         }
         const catalogPayload = {
           products: nextList,
-          settings: existingCatalog.settings || {},
+          settings: existingCatalog?.settings || {},
           updatedAt: Date.now()
         };
-        await writeJsonBlob(CATALOG_PATH, catalogPayload);
+        await writeJsonStore(CATALOG_KEY, catalogPayload);
         return res.status(200).json({ ok: true, updatedAt: catalogPayload.updatedAt });
       }
 
@@ -282,11 +246,13 @@ export default async function handler(req, res) {
         if (!pid) {
           return res.status(400).json({ ok: false, error: 'productId is required' });
         }
-        const existingCatalog = await readJsonBlob(CATALOG_PATH);
-        if (existingCatalog === null || !Array.isArray(existingCatalog.products)) {
+        const existingCatalog = await readJsonStore(CATALOG_KEY);
+        const list = existingCatalog === null
+          ? (Array.isArray(body.seedProducts) ? [...body.seedProducts] : null)
+          : (Array.isArray(existingCatalog.products) ? [...existingCatalog.products] : null);
+        if (!Array.isArray(list)) {
           return res.status(404).json({ ok: false, error: 'Catalog not initialized' });
         }
-        const list = [...existingCatalog.products];
         const idx = list.findIndex((p) => p.id === pid);
         if (idx === -1) {
           return res.status(404).json({ ok: false, error: 'Product not found' });
@@ -294,10 +260,10 @@ export default async function handler(req, res) {
         list[idx] = { ...list[idx], outOfStock: !!body.outOfStock };
         const catalogPayload = {
           products: list,
-          settings: existingCatalog.settings || {},
+          settings: existingCatalog?.settings || {},
           updatedAt: Date.now()
         };
-        await writeJsonBlob(CATALOG_PATH, catalogPayload);
+        await writeJsonStore(CATALOG_KEY, catalogPayload);
         return res.status(200).json({ ok: true, updatedAt: catalogPayload.updatedAt });
       }
 
@@ -305,7 +271,7 @@ export default async function handler(req, res) {
         if (!body.settings || typeof body.settings !== 'object') {
           return res.status(400).json({ ok: false, error: 'settings object is required' });
         }
-        const existingCatalog = await readJsonBlob(CATALOG_PATH);
+        const existingCatalog = await readJsonStore(CATALOG_KEY);
         const preservedProducts = existingCatalog === null
           ? (Array.isArray(body.seedProducts) ? body.seedProducts : [])
           : (Array.isArray(existingCatalog.products) ? existingCatalog.products : []);
@@ -314,7 +280,7 @@ export default async function handler(req, res) {
           settings: body.settings,
           updatedAt: Date.now()
         };
-        await writeJsonBlob(CATALOG_PATH, catalogPayload);
+        await writeJsonStore(CATALOG_KEY, catalogPayload);
         return res.status(200).json({ ok: true, settings: catalogPayload.settings, updatedAt: catalogPayload.updatedAt });
       }
 
@@ -324,14 +290,14 @@ export default async function handler(req, res) {
         if (!orderId || !status) {
           return res.status(400).json({ ok: false, error: 'orderId and status are required' });
         }
-        const existing = await readJsonBlob(ORDERS_PATH);
+        const existing = await readJsonStore(ORDERS_KEY);
         const list = Array.isArray(existing?.orders) ? [...existing.orders] : [];
         const idx = list.findIndex((o) => o && o.orderId === orderId);
         if (idx === -1) {
           return res.status(404).json({ ok: false, error: 'Order not found' });
         }
         list[idx] = { ...list[idx], status };
-        await writeJsonBlob(ORDERS_PATH, { orders: list, updatedAt: Date.now() });
+        await writeJsonStore(ORDERS_KEY, { orders: list, updatedAt: Date.now() });
         return res.status(200).json({ ok: true, orders: list });
       }
 
@@ -343,10 +309,10 @@ export default async function handler(req, res) {
         if (!orderId) {
           return res.status(400).json({ ok: false, error: 'orderId is required' });
         }
-        const existing = await readJsonBlob(ORDERS_PATH);
+        const existing = await readJsonStore(ORDERS_KEY);
         const list = Array.isArray(existing?.orders) ? existing.orders : [];
         const nextOrders = list.filter((o) => o && o.orderId !== orderId);
-        await writeJsonBlob(ORDERS_PATH, { orders: nextOrders, updatedAt: Date.now() });
+        await writeJsonStore(ORDERS_KEY, { orders: nextOrders, updatedAt: Date.now() });
         return res.status(200).json({ ok: true, orders: nextOrders });
       }
 
@@ -354,9 +320,9 @@ export default async function handler(req, res) {
         if (!Array.isArray(body.orders)) {
           return res.status(400).json({ ok: false, error: 'orders array is required' });
         }
-        const existing = await readJsonBlob(ORDERS_PATH);
+        const existing = await readJsonStore(ORDERS_KEY);
         const mergedOrders = mergeOrdersNonDestructive(existing?.orders, body.orders);
-        await writeJsonBlob(ORDERS_PATH, { orders: mergedOrders, updatedAt: Date.now() });
+        await writeJsonStore(ORDERS_KEY, { orders: mergedOrders, updatedAt: Date.now() });
         return res.status(200).json({ ok: true, orders: mergedOrders });
       }
 

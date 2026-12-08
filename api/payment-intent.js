@@ -1,14 +1,11 @@
-import { get } from '@vercel/blob';
+import { readJsonStore } from './_storage.js';
 
-const CATALOG_PATH = 'store/catalog.json';
 const PAYTM_CASH_WALLET_SIGN = 'AAuN7izDWN5cb8A5scnUiNME+LkZqI2DWgkXlN1McoP6WZABa/KkFTiLvuPRP6/nWK8BPg/rPhb+u4QMrUEX10UsANTDbJaALcSM9b8Wk218X+55T/zOzb7xoiB+BcX8yYuYayELImXJHIgL/c7nkAnHrwUCmbM97nRbCVVRvU0ku3Tr';
 const LEGACY_BRAND_RE = /offer[\s_-]*zonee?/i;
 
 async function readCatalog() {
   try {
-    const result = await get(CATALOG_PATH, { access: 'private', useCache: false });
-    if (!result || result.statusCode !== 200 || !result.stream) return null;
-    return await new Response(result.stream).json();
+    return await readJsonStore('catalog');
   } catch (_) {
     return null;
   }

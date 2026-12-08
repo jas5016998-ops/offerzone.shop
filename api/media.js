@@ -1,4 +1,5 @@
-import { get, put } from '@vercel/blob';
+import { isAuthorizedAdminRequest } from './_auth.js';
+import { readMedia, saveMediaBase64 } from './_storage.js';
 
 export default async function handler(req, res) {
   try {
@@ -7,17 +8,19 @@ export default async function handler(req, res) {
       if (!p || !p.startsWith('media/')) {
         return res.status(400).json({ ok: false, error: 'Invalid media path' });
       }
-      const result = await get(p, { access: 'private', useCache: false });
-      if (!result || result.statusCode !== 200 || !result.stream) {
+      const media = await readMedia(p);
+      if (!media || !media.buffer) {
         return res.status(404).end('Not found');
       }
-      const buf = Buffer.from(await new Response(result.stream).arrayBuffer());
-      res.setHeader('Content-Type', result.blob?.contentType || 'image/jpeg');
+      res.setHeader('Content-Type', media.contentType || 'image/jpeg');
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      return res.status(200).send(buf);
+      return res.status(200).send(media.buffer);
     }
 
     if (req.method === 'POST') {
+      if (!isAuthorizedAdminRequest(req)) {
+        return res.status(401).json({ ok: false, error: 'Admin authentication required' });
+      }
       const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
       const dataUrl = String(body.dataUrl || '');
       const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
@@ -26,15 +29,9 @@ export default async function handler(req, res) {
       }
       const mime = match[1];
       const ext = mime.includes('png') ? 'png' : (mime.includes('webp') ? 'webp' : 'jpg');
-      const rawBuf = Buffer.from(match[2], 'base64');
       const safeName = String(body.name || `img-${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '');
       const pathname = `media/${safeName}-${Date.now()}.${ext}`;
-      await put(pathname, rawBuf, {
-        access: 'private',
-        allowOverwrite: true,
-        addRandomSuffix: false,
-        contentType: mime
-      });
+      await saveMediaBase64(pathname, mime, match[2]);
       return res.status(200).json({ ok: true, url: `/api/media?p=${encodeURIComponent(pathname)}` });
     }
 

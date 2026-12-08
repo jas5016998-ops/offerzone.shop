@@ -350,7 +350,8 @@
     const resp = await postStateApi({
       action: 'toggle_stock',
       id: pid,
-      outOfStock: !!outOfStock
+      outOfStock: !!outOfStock,
+      seedProducts: state.products
     });
     if (resp.ok) {
       lastCloudWriteAt = Date.now();
@@ -364,7 +365,8 @@
     const resp = await postStateApi({
       action: 'delete_product',
       id: pid,
-      confirmDelete: true
+      confirmDelete: true,
+      seedProducts: state.products
     });
     if (resp.ok) {
       lastCloudWriteAt = Date.now();
@@ -3030,9 +3032,14 @@
             if (!dataUrl) continue;
             let storedUrl = dataUrl;
             try {
+              const mediaHeaders = { 'Content-Type': 'application/json' };
+              const mediaToken = getAdminToken();
+              if (mediaToken && mediaToken !== 'offline') {
+                mediaHeaders['x-admin-token'] = mediaToken;
+              }
               const up = await fetch('/api/media', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: mediaHeaders,
                 body: JSON.stringify({ dataUrl, name: f.name || 'product.jpg' })
               });
               if (up.ok) {
