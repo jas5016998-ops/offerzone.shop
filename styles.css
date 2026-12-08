@@ -101,12 +101,12 @@ input {
   width: 32px;
   height: 32px;
   padding: 0;
-  color: #353543;
+  color: #580C48;
   flex-shrink: 0;
 }
 
 .header-brand-logo {
-  color: var(--meesho-purple);
+  color: #580C48;
   font-size: 24px;
   font-weight: 800;
   letter-spacing: -0.6px;
