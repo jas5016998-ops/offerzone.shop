@@ -3897,9 +3897,9 @@
     $('resetFilterBtn').addEventListener('click', resetAllFilters);
     $('emptyResetBtn').addEventListener('click', resetAllFilters);
 
-    $('voiceSearchBarBtn').addEventListener('click', openVoiceSearchSheet);
+    $('voiceSearchBarBtn').addEventListener('click', showHomepageProducts);
     $('floatingMicBtn').addEventListener('click', openVoiceSearchSheet);
-    $('cameraSearchBtn').addEventListener('click', openCameraSearchSheet);
+    $('cameraSearchBtn').addEventListener('click', showHomepageProducts);
 
     $('sheetCloseBtn').addEventListener('click', () => closeSheet(true));
     $('sheetBackdrop').addEventListener('click', (e) => {
