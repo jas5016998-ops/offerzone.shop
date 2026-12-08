@@ -801,8 +801,6 @@
       btn.classList.toggle('active', btn.dataset.tab === tab);
     });
 
-    $('floatingMicBtn').classList.toggle('hidden', tab !== 'home');
-
     if (tab === 'categories') renderCategoriesTab();
     if (tab === 'mall') renderMallTab();
     if (tab === 'videos') renderVideosTab();
@@ -3898,7 +3896,6 @@
     $('emptyResetBtn').addEventListener('click', resetAllFilters);
 
     $('voiceSearchBarBtn').addEventListener('click', showHomepageProducts);
-    $('floatingMicBtn').addEventListener('click', openVoiceSearchSheet);
     $('cameraSearchBtn').addEventListener('click', showHomepageProducts);
 
     $('sheetCloseBtn').addEventListener('click', () => closeSheet(true));
