@@ -7,11 +7,11 @@ const ORDERS_PATH = 'store/orders.json';
 async function readJsonBlob(pathname) {
   try {
     const result = await get(pathname, { access: 'private', useCache: false });
-    if (result && result.statusCode === 404) {
+    if (result === null || result?.statusCode === 404) {
       return null;
     }
-    if (!result || result.statusCode !== 200 || !result.stream) {
-      throw new Error(`Failed to read blob ${pathname} (status ${result?.statusCode ?? 'unknown'})`);
+    if (result.statusCode !== 200 || !result.stream) {
+      throw new Error(`Failed to read blob ${pathname} (status ${result.statusCode ?? 'unknown'})`);
     }
     return await new Response(result.stream).json();
   } catch (err) {
