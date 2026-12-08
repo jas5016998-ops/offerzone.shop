@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261208i" />
+  <link rel="stylesheet" href="/styles.css?v=20261208k" />
 </head>
 <body>
   <!-- Global Pull-To-Refresh Indicator for Mobile Browsers -->
@@ -373,7 +373,7 @@
       <div class="policy-body" id="policyBody"></div>
     </div>
 
-    <!-- ================= COMPLETE ADMIN DASHBOARD OVERLAY (SAME LINK: #admin) ================= -->
+    <!-- ================= COMPLETE ADMIN DASHBOARD OVERLAY (ROUTE: /admin) ================= -->
     <div class="admin-screen hidden" id="adminOverlay">
       <header class="admin-topbar">
         <div class="admin-topbar-left">
@@ -388,10 +388,13 @@
             <div class="admin-brand-sub">Same-Link Seller &amp; Ads Dashboard</div>
           </div>
         </div>
-        <button class="admin-add-btn" id="adminQuickUploadBtn">+ Upload Product</button>
+        <div class="admin-topbar-actions">
+          <button class="admin-add-btn hidden" id="adminQuickUploadBtn">+ Upload Product</button>
+          <button class="admin-logout-btn hidden" id="adminLogoutBtn" title="Logout">Logout</button>
+        </div>
       </header>
 
-      <nav class="admin-tabs-bar" id="adminTabsBar">
+      <nav class="admin-tabs-bar hidden" id="adminTabsBar">
         <button class="admin-tab active" data-admintab="overview">Overview</button>
         <button class="admin-tab" data-admintab="products">Products</button>
         <button class="admin-tab" data-admintab="orders">Orders</button>
@@ -419,7 +422,7 @@
 
   </div>
 
-  <script src="data.js?v=20261208i"></script>
-  <script src="app.js?v=20261208i"></script>
+  <script src="/data.js?v=20261208k"></script>
+  <script src="/app.js?v=20261208k"></script>
 </body>
 </html>

@@ -21,11 +21,22 @@
       ],
       "destination": "https://mesho-dhamaka.shop/$1",
       "permanent": true
+    },
+    {
+      "source": "/admin/",
+      "destination": "/admin",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/admin",
+      "destination": "/index.html"
     }
   ],
   "headers": [
     {
-      "source": "/(index.html|app.js|data.js|styles.css)?",
+      "source": "/(index.html|app.js|data.js|styles.css|admin)?",
       "headers": [
         {
           "key": "Cache-Control",

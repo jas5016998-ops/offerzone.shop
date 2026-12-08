@@ -2,6 +2,57 @@
   const DATA = window.APP_DATA;
   const STORAGE_KEY = 'mesho_dhamaka_state_v3';
   const LEGACY_BRAND_RE = /offer[\s_-]*zonee?/i;
+  const ADMIN_AUTH_KEY = 'mesho_dhamaka_admin_auth_v1';
+  const ADMIN_FALLBACK_HASH = 'ec644cc73871aa75b99939c156eaf5e034773db24eeedd9529346a9b28d0a9aa';
+
+  function isAdminRoutePath() {
+    return /^\/admin\/?$/i.test(window.location.pathname || '');
+  }
+
+  function isAdminAuthenticated() {
+    try {
+      return sessionStorage.getItem(ADMIN_AUTH_KEY) === '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function setAdminAuthenticated(val) {
+    try {
+      if (val) sessionStorage.setItem(ADMIN_AUTH_KEY, '1');
+      else sessionStorage.removeItem(ADMIN_AUTH_KEY);
+    } catch (_) {}
+  }
+
+  async function sha256HexClient(str) {
+    if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+      const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    return '';
+  }
+
+  async function verifyAdminPassword(password) {
+    try {
+      const res = await fetch('/api/admin-auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+        cache: 'no-store'
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        return Boolean(data && data.ok);
+      }
+      if (res.status === 401 || res.status === 400) {
+        return false;
+      }
+    } catch (_) {
+      // Fall through to offline hash check for pure static local preview
+    }
+    const hex = await sha256HexClient(password);
+    return hex === ADMIN_FALLBACK_HASH;
+  }
 
   function clone(obj) {
     return JSON.parse(JSON.stringify(obj));
@@ -2154,10 +2205,93 @@
   }
 
   // ================= ADMIN DASHBOARD (PRODUCT UPLOAD, EDIT, DELETE, ORDERS, FB ADS) =================
+  function syncAdminChromeForAuth(authed) {
+    $('adminTabsBar')?.classList.toggle('hidden', !authed);
+    $('adminQuickUploadBtn')?.classList.toggle('hidden', !authed);
+    $('adminLogoutBtn')?.classList.toggle('hidden', !authed);
+  }
+
+  function renderAdminLoginScreen(body) {
+    body.innerHTML = `
+      <div class="admin-login-wrap">
+        <div class="admin-login-card">
+          <div class="admin-login-icon">🔒</div>
+          <div class="admin-login-title">Admin Login</div>
+          <div class="admin-login-sub">Enter admin password to manage store, orders &amp; payments</div>
+          <form id="adminLoginForm">
+            <div class="admin-pass-field">
+              <input
+                type="password"
+                id="adminLoginPassword"
+                class="admin-input"
+                placeholder="Enter admin password"
+                autocomplete="current-password"
+                required
+              />
+              <button type="button" class="admin-pass-toggle" id="adminPassToggleBtn">Show</button>
+            </div>
+            <div class="admin-login-error hidden" id="adminLoginError"></div>
+            <button type="submit" class="pdp-btn-solid" id="adminLoginSubmitBtn" style="width:100%;">Unlock Admin Dashboard</button>
+          </form>
+        </div>
+      </div>
+    `;
+
+    const passInput = $('adminLoginPassword');
+    const toggleBtn = $('adminPassToggleBtn');
+    const errorBox = $('adminLoginError');
+    const submitBtn = $('adminLoginSubmitBtn');
+
+    toggleBtn?.addEventListener('click', () => {
+      const show = passInput.type === 'password';
+      passInput.type = show ? 'text' : 'password';
+      toggleBtn.textContent = show ? 'Hide' : 'Show';
+    });
+
+    $('adminLoginForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorBox?.classList.add('hidden');
+      const val = passInput?.value || '';
+      if (!val) {
+        if (errorBox) {
+          errorBox.textContent = 'Please enter the admin password.';
+          errorBox.classList.remove('hidden');
+        }
+        passInput?.focus();
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Verifying...';
+      }
+
+      const ok = await verifyAdminPassword(val);
+      if (ok) {
+        setAdminAuthenticated(true);
+        showToast('Admin login successful!');
+        renderAdminDashboard();
+      } else {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Unlock Admin Dashboard';
+        }
+        if (errorBox) {
+          errorBox.textContent = 'Incorrect password. Please try again.';
+          errorBox.classList.remove('hidden');
+        }
+        passInput?.focus();
+        passInput?.select();
+      }
+    });
+
+    setTimeout(() => passInput?.focus(), 60);
+  }
+
   function openAdminDashboard(tabName) {
     if (tabName) adminTab = tabName;
-    if (window.location.hash !== '#admin') {
-      history.replaceState(null, '', '#admin');
+    if (!isAdminRoutePath() || window.location.hash) {
+      history.replaceState(null, '', '/admin');
     }
     $('adminOverlay').classList.remove('hidden');
     syncOverlayScrollLock();
@@ -2166,8 +2300,8 @@
 
   function closeAdminDashboard() {
     $('adminOverlay').classList.add('hidden');
-    if (window.location.hash === '#admin') {
-      history.replaceState(null, '', '#');
+    if (isAdminRoutePath() || window.location.hash === '#admin') {
+      history.replaceState(null, '', '/');
     }
     syncOverlayScrollLock();
     renderHomeProducts();
@@ -2255,11 +2389,18 @@
   }
 
   function renderAdminDashboard() {
+    const authed = isAdminAuthenticated();
+    syncAdminChromeForAuth(authed);
+    const body = $('adminBody');
+    if (!authed) {
+      renderAdminLoginScreen(body);
+      return;
+    }
+
     document.querySelectorAll('#adminTabsBar .admin-tab').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.admintab === adminTab);
     });
 
-    const body = $('adminBody');
     if (adminTab === 'overview') {
       renderAdminOverview(body);
     } else if (adminTab === 'products') {
@@ -3933,12 +4074,20 @@
     });
     $('policyBackBtn').addEventListener('click', () => closePolicyOverlay(true));
 
-    // Admin Dashboard Triggers (Direct #admin route only; hidden from storefront UI)
+    // Admin Dashboard Triggers (Clean /admin route; password protected)
     $('adminBackBtn').addEventListener('click', () => {
       closeAdminDashboard();
-      if (window.location.hash === '#admin') history.back();
+    });
+    $('adminLogoutBtn')?.addEventListener('click', () => {
+      setAdminAuthenticated(false);
+      renderAdminDashboard();
+      showToast('Logged out of Admin');
     });
     $('adminQuickUploadBtn').addEventListener('click', () => {
+      if (!isAdminAuthenticated()) {
+        renderAdminDashboard();
+        return;
+      }
       adminTab = 'products';
       startNewProductForm();
       openAdminDashboard('products');
@@ -3957,6 +4106,7 @@
     initPullToRefresh();
 
     window.addEventListener('hashchange', handleHashRoute);
+    window.addEventListener('popstate', handleHashRoute);
     window.addEventListener('storage', (e) => {
       if (e.key === STORAGE_KEY) {
         const fresh = loadState();
@@ -4147,7 +4297,7 @@
         ptr.style.top = '16px';
         label.textContent = 'Refreshing...';
 
-        const isAdmin = !$('adminOverlay')?.classList.contains('hidden') || window.location.hash === '#admin';
+        const isAdmin = (!$('adminOverlay')?.classList.contains('hidden') || isAdminRoutePath()) && isAdminAuthenticated();
 
         try {
           if (isAdmin) {
@@ -4207,6 +4357,15 @@
         syncOverlayScrollLock();
       }
 
+      if (isAdminRoutePath() || h === 'admin') {
+        if (h === 'admin' || !isAdminRoutePath()) {
+          history.replaceState(null, '', '/admin');
+        }
+        closeOverlaysExcept('admin');
+        openAdminDashboard(adminTab || 'overview');
+        return;
+      }
+
       if (!h || h === 'home') {
         closeOverlaysExcept(null);
         if (state.activeTab !== 'home') switchTab('home', false);
@@ -4246,9 +4405,6 @@
           switchTab('home', false);
           renderHomeProducts();
         }
-      } else if (h === 'admin') {
-        closeOverlaysExcept('admin');
-        openAdminDashboard(adminTab || 'overview');
       }
     } finally {
       isSyncingHash = false;
