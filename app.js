@@ -3783,6 +3783,9 @@
 
     $('headerMenuBtn')?.addEventListener('click', showHomepageProducts);
     $('headerBrandBtn')?.addEventListener('click', showHomepageProducts);
+    document.querySelectorAll('#homeArchCatsRow .home-arch-cat-item').forEach((btn) => {
+      btn.addEventListener('click', showHomepageProducts);
+    });
     $('locationBtn')?.addEventListener('click', openLocationSheet);
 
     $('wishlistHeaderBtn').addEventListener('click', showHomepageProducts);
