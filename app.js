@@ -1307,9 +1307,16 @@
         <div class="rating-row" style="margin-top:9px;">
           <span class="rating-pill">${escapeHtml(p.rating || '4.2')} ★</span>
           <span class="rating-count">${escapeHtml(p.ratingCount || '120')} Ratings &amp; Reviews</span>
+          <span class="trusted-badge" style="margin-left:8px;" title="Trusted Quality">
+            <svg class="trusted-shield-svg" width="18" height="20" viewBox="0 0 20 22" fill="none" aria-hidden="true">
+              <path d="M18.3 3.4 10.3.2a.8.8 0 0 0-.6 0L1.7 3.4a.85.85 0 0 0-.5.78v6.9c0 5.7 3.4 8.2 8.5 10.35a.8.8 0 0 0 .6 0c5.1-2.15 8.5-4.65 8.5-10.35v-6.9a.85.85 0 0 0-.5-.78Z" fill="#580C48"/>
+              <path d="M4.8 14.2V8.3M4.8 9.8C4.8 7.8 10 7.8 10 9.8v4.4M10 9.8c0-2 5.2-2 5.2 0v4.4" stroke="#FFA800" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="trusted-text">Trusted</span>
+          </span>
         </div>
         <div class="pdp-delivery-pill">
-          🚚 Free Delivery to ${escapeHtml(state.location.city)} - ${escapeHtml(state.location.pin)} in ${escapeHtml(p.deliveryDays || state.settings.shippingWindow)}
+          🚚 Free Delivery
         </div>
       </div>
 
