@@ -518,8 +518,9 @@
   const FOOTWEAR_TEXT_RE = /\b(sandal|sandals|shoe|shoes|flat|flats|heel|heels|wedge|wedges|slipper|slippers|chappal|chappals|flip[- ]?flop|flip[- ]?flops|sneaker|sneakers|loafer|loafers|boot|boots|juttis?|mojari|mojaris|kolhapuri|clog|clogs|bellies|belly|footwear)\b/i;
 
   function getEffectiveProductSizes(p) {
-    if (!p) return ['Free Size'];
-    const raw = Array.isArray(p.sizes) && p.sizes.length ? p.sizes : ['Free Size'];
+    if (!p || p.noSize === true) return [];
+    if (Array.isArray(p.sizes) && p.sizes.length === 0) return [];
+    const raw = Array.isArray(p.sizes) ? p.sizes : ['Free Size'];
     const textBlob = [p.title, ...(p.tags || []), p.primaryCat, p.subCat, p.description].filter(Boolean).join(' ');
     const isFootwear = p.subCat === 'flats' || FOOTWEAR_TEXT_RE.test(textBlob);
     const hasYearSize = raw.some((s) => /\d+\s*[-–]\s*\d+\s*y/i.test(String(s)) || /\b\d+\s*(y|yr|yrs|years?|m|mos?)\b/i.test(String(s)));
@@ -1038,7 +1039,7 @@
               <img src="${escapeHtml(img)}" alt="${escapeHtml(title)}" />
               <div class="order-item-meta">
                 <h4>${escapeHtml(title)}</h4>
-                <p>Size: <strong>${escapeHtml(it.size)}</strong> &bull; Style: ${escapeHtml(it.style)}</p>
+                <p>${it.size ? `Size: <strong>${escapeHtml(it.size)}</strong> &bull; ` : ''}Style: ${escapeHtml(it.style)}</p>
                 <p>Qty: ${it.qty} &bull; Paid: <strong>₹${it.pricePaid}</strong> (${escapeHtml(ord.paymentMethod)})</p>
                 <p style="color:#8B8BA3;">Delivering to ${escapeHtml(ord.deliveryTo)}</p>
               </div>
@@ -1069,11 +1070,13 @@
     currentPdp = p;
     pdpActivePhotoIdx = 0;
     const effectiveSizes = getEffectiveProductSizes(p);
-    pdpSelectedSize = effectiveSizes[0] || 'Free Size';
+    pdpSelectedSize = effectiveSizes.length ? effectiveSizes[0] : '';
     pdpSelectedStyle = (p.styles && p.styles[0]) || 'Standard';
 
     $('pdpHeaderTitle').innerHTML = '<span class="co-brand-wordmark">meesho</span>';
     renderPdpBody();
+    const pdpBodyEl = $('pdpBody');
+    if (pdpBodyEl) pdpBodyEl.scrollTop = 0;
     $('pdpOverlay').classList.remove('hidden');
     syncOverlayScrollLock();
 
@@ -1258,6 +1261,8 @@
     const wished = state.wishlist.includes(p.id);
     const photos = getProductImages(p);
     if (pdpActivePhotoIdx >= photos.length) pdpActivePhotoIdx = 0;
+    const effectiveSizes = getEffectiveProductSizes(p);
+    const similarProducts = state.products.filter((item) => !item.outOfStock);
     const specsHtml = Object.entries(p.specs || {})
       .map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`)
       .join('');
@@ -1298,7 +1303,6 @@
           ${(p.tags || []).map((t) => `<span class="tag-chip">${escapeHtml(t)}</span>`).join('')}
         </div>
         <h1 class="pdp-title">${escapeHtml(p.title)}</h1>
-        <div class="pdp-id-line">Product ID: <strong>${escapeHtml(p.id)}</strong></div>
         <div class="pdp-price-big">
           <span class="now">₹${p.price}</span>
           ${p.mrp ? `<span class="mrp">₹${p.mrp}</span>` : ''}
@@ -1351,14 +1355,16 @@
         </div>
       </div>
 
+      ${effectiveSizes.length ? `
       <div class="pdp-section">
         <div class="pdp-option-title">Size: <span style="color:var(--meesho-purple);">${escapeHtml(pdpSelectedSize)}</span></div>
         <div class="size-chips">
-          ${getEffectiveProductSizes(p).map((sz) => `
+          ${effectiveSizes.map((sz) => `
             <button class="size-chip ${pdpSelectedSize === sz ? 'active' : ''}" data-size="${escapeHtml(sz)}">${escapeHtml(sz)}</button>
           `).join('')}
         </div>
       </div>
+      ` : ''}
 
       <div class="pdp-section">
         <div class="pdp-option-title">Select Style / Variant: <span style="color:var(--meesho-purple);">${escapeHtml(pdpSelectedStyle)}</span></div>
@@ -1376,6 +1382,15 @@
       </div>
 
       ${buildPdpReviewsHtml(p, photos)}
+
+      ${similarProducts.length ? `
+      <div class="pdp-similar-section">
+        <div class="pdp-similar-heading">Similar Products</div>
+        <div class="product-grid" id="pdpSimilarGrid">
+          ${similarProducts.map(buildProductCardHtml).join('')}
+        </div>
+      </div>
+      ` : ''}
     `;
 
     const sliderEl = $('pdpSliderViewport');
@@ -1553,6 +1568,9 @@
         $('pdpBody')?.scrollTo({ top: 0, behavior: 'smooth' });
       });
     });
+
+    const simGrid = $('pdpSimilarGrid');
+    if (simGrid) attachProductGridEvents(simGrid);
   }
 
   function addToCart(product, size, style) {
@@ -2743,10 +2761,11 @@
                   <option value="footwear">Sandals &amp; Shoes Sizes (3, 4, 5, 6, 7, 8, 9, 10)</option>
                   <option value="kids">Kids Dress Sizes (1-2 Y to 10-12 Y)</option>
                   <option value="free">Free Size</option>
+                  <option value="none">No Size (Hide Size on Product Page)</option>
                 </select>
                 <div class="adm-size-chips" id="admSizePickerGrid"></div>
                 <label style="display:block;font-size:11px;font-weight:600;color:var(--ink-secondary);margin-top:8px;margin-bottom:4px;">Selected Sizes (comma separated)</label>
-                <input type="text" id="admSizes" class="admin-input" value="${escapeHtml(getEffectiveProductSizes(p).join(', '))}" placeholder="3, 4, 5, 6, 7, 8 or 1-2 Y..10-12 Y or S, M, L, XL, XXL" />
+                <input type="text" id="admSizes" class="admin-input" value="${escapeHtml(getEffectiveProductSizes(p).join(', '))}" placeholder="Leave empty for No Size, or enter S, M, L, XL / 3, 4, 5, 6" />
               </div>
             </div>
 
@@ -2802,7 +2821,7 @@
                 ID: <strong>${escapeHtml(p.id)}</strong> &bull;
                 Price: <strong>₹${p.price}</strong> ${p.mrp ? `(MRP ₹${p.mrp})` : ''} &bull;
                 Photos: ${getProductImages(p).length}/8 &bull;
-                Sizes: ${escapeHtml(getEffectiveProductSizes(p).join('/'))}
+                Sizes: ${getEffectiveProductSizes(p).length ? escapeHtml(getEffectiveProductSizes(p).join('/')) : 'None'}
                 ${p.outOfStock ? ' &bull; <strong style="color:#C62828;">OUT OF STOCK</strong>' : ''}
               </div>
               <div class="admin-prod-actions">
@@ -2901,6 +2920,7 @@
       }
 
       function inferSizeType(list) {
+        if (!list.length) return 'none';
         if (list.some((s) => /\d+\s*[-–]\s*\d+\s*y/i.test(s))) return 'kids';
         if (list.some((s) => /^(ind[- ]?|uk[- ]?)?\d{1,2}$/i.test(s))) return 'footwear';
         if (list.length === 1 && /^free\s*size$/i.test(list[0])) return 'free';
@@ -2911,6 +2931,10 @@
         const mode = $('admSizeType')?.value || 'adults';
         const grid = $('admSizePickerGrid');
         if (!grid) return;
+        if (mode === 'none') {
+          grid.innerHTML = '<span style="font-size:11.5px;color:var(--ink-muted);">No size selected — Size section will be hidden on the product page.</span>';
+          return;
+        }
         const current = parseAdmSizes();
         const options = mode === 'kids'
           ? KIDS_AGE_SIZES
@@ -2964,9 +2988,12 @@
           } else if (mode === 'adults') {
             $('admSizes').value = ADULT_APPAREL_SIZES.join(', ');
             showToast('Adult sizes (S to XXL) selected');
-          } else {
+          } else if (mode === 'free') {
             $('admSizes').value = 'Free Size';
             showToast('Free Size selected');
+          } else {
+            $('admSizes').value = '';
+            showToast('No Size selected (Size will be hidden on product page)');
           }
           renderAdminSizePicker();
         });
@@ -2975,6 +3002,11 @@
       $('admSelectAllSizesBtn')?.addEventListener('click', () => {
         sizesManuallyEdited = true;
         const mode = $('admSizeType')?.value || 'adults';
+        if (mode === 'none') {
+          $('admSizes').value = '';
+          renderAdminSizePicker();
+          return;
+        }
         const all = mode === 'kids'
           ? KIDS_AGE_SIZES
           : (mode === 'footwear' ? FOOTWEAR_PICKER_OPTIONS : (mode === 'free' ? ['Free Size'] : ADULT_PICKER_OPTIONS));
@@ -2985,7 +3017,9 @@
       $('admClearSizesBtn')?.addEventListener('click', () => {
         sizesManuallyEdited = true;
         $('admSizes').value = '';
+        if ($('admSizeType')) $('admSizeType').value = 'none';
         renderAdminSizePicker();
+        showToast('Size cleared — Size will not be shown on product page');
       });
 
       $('admSizes')?.addEventListener('input', () => {
@@ -3266,7 +3300,7 @@
             </div>
             ${ord.items.map((it) => `
               <div style="font-size:12px;background:#F8F8FC;padding:6px 8px;border-radius:6px;margin-top:4px;">
-                <strong>${escapeHtml(it.productId)}</strong> &bull; Size: ${escapeHtml(it.size)} &bull; Style: ${escapeHtml(it.style)} &bull; Qty: ${it.qty} &bull; <strong>₹${it.pricePaid}</strong>
+                <strong>${escapeHtml(it.productId)}</strong>${it.size ? ` &bull; Size: ${escapeHtml(it.size)}` : ''} &bull; Style: ${escapeHtml(it.style)} &bull; Qty: ${it.qty} &bull; <strong>₹${it.pricePaid}</strong>
               </div>
             `).join('')}
           </div>
