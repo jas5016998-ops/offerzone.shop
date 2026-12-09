@@ -254,6 +254,7 @@
 
   let cloudSyncInFlight = false;
   let lastCloudWriteAt = 0;
+  let lastCloudFetchAt = 0;
   function refreshAllVisibleViews() {
     syncTimersFromProducts();
     initMetaPixel();
@@ -427,6 +428,7 @@
   async function loadFromCloud(isBackground = false) {
     if (cloudSyncInFlight) return;
     if (isBackground && Date.now() - lastCloudWriteAt < 8000) return;
+    if (isBackground && Date.now() - lastCloudFetchAt < 60000) return;
     cloudSyncInFlight = true;
     const reqStartedAt = Date.now();
     try {
@@ -436,6 +438,7 @@
       if (!data?.ok) return;
       // Ignore stale GET if a cloud write occurred while this fetch was in flight
       if (lastCloudWriteAt >= reqStartedAt) return;
+      lastCloudFetchAt = Date.now();
 
       const isAdminOpen = !$('adminOverlay').classList.contains('hidden');
       if (isBackground && isAdminOpen) return;

@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "build:cf": "node scripts/build-cf.mjs"
+  },
   "dependencies": {
     "@vercel/blob": "^2.0.0"
   }
