@@ -938,6 +938,14 @@
     }
   }
 
+  function scrollToHomeProducts() {
+    const grid = $('homeProductGrid');
+    if (!grid) return;
+    const headerH = $('mainHeader')?.offsetHeight || 0;
+    const targetY = grid.getBoundingClientRect().top + window.scrollY - headerH - 4;
+    window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
+  }
+
   function renderCategoriesTab() {
     const sidebar = $('catSidebar');
     const detail = $('catDetailPane');
@@ -3837,23 +3845,46 @@
       $('pdpOverlay')?.classList.add('hidden');
       $('wishlistOverlay')?.classList.add('hidden');
       $('policyOverlay')?.classList.add('hidden');
+      $('sheetBackdrop')?.classList.add('hidden');
       directCheckoutItem = null;
       syncOverlayScrollLock();
 
-      if (state.searchQuery || state.activePrimary !== 'for-you' || state.subFilterActive) {
+      const filtersChanged = Boolean(
+        state.searchQuery ||
+        state.activePrimary !== 'for-you' ||
+        state.subFilterActive ||
+        homeQuickFilter !== 'all' ||
+        homeSortOption !== 'recommended'
+      );
+      if (filtersChanged) {
         state.searchQuery = '';
         if ($('searchInput')) $('searchInput').value = '';
         $('searchClearBtn')?.classList.add('hidden');
         state.activePrimary = 'for-you';
         state.subFilterActive = false;
+        homeQuickFilter = 'all';
+        homeSortOption = 'recommended';
+        const chipRow = $('quickFilterRow');
+        if (chipRow) {
+          chipRow.querySelectorAll('.quick-chip').forEach((b) => b.classList.toggle('active', b.dataset.qf === 'all'));
+        }
+        if ($('homeSortSelect')) $('homeSortSelect').value = 'recommended';
         saveState();
         renderPrimaryCategories();
         renderSubCategories();
       }
-      switchTab('home', true);
+      if (state.activeTab !== 'home') {
+        switchTab('home', true);
+      } else {
+        document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.tab === 'home');
+        });
+        if (window.location.hash && !isSyncingHash) {
+          history.pushState(null, '', window.location.pathname + window.location.search);
+        }
+      }
       renderHomeProducts();
-      const grid = $('homeProductGrid');
-      if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      scrollToHomeProducts();
     }
 
     $('headerMenuBtn')?.addEventListener('click', showHomepageProducts);
@@ -4223,19 +4254,15 @@
 
     document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
       btn.addEventListener('click', () => {
-        if (btn.dataset.tab !== 'home') {
-          showHomepageProducts();
-          return;
-        }
-        switchTab('home', true);
+        showHomepageProducts();
       });
     });
 
-    // Legal Footer & Policy Overlay
-    document.querySelectorAll('[data-policy]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
+    // Store Footer options: never open policy overlays; always show homepage products
+    document.querySelectorAll('[data-policy], #storeLegalFooter .trust-badge-item').forEach((el) => {
+      el.addEventListener('click', (e) => {
         e.preventDefault();
-        openPolicyPage(btn.dataset.policy, true);
+        showHomepageProducts();
       });
     });
     $('policyBackBtn').addEventListener('click', () => closePolicyOverlay(true));
@@ -4551,13 +4578,14 @@
         closeOverlaysExcept(null);
         switchTab('home', false);
         renderHomeProducts();
-      } else if (h.startsWith('policy=')) {
-        const type = h.split('=')[1] || 'about';
-        closeOverlaysExcept('policy');
-        openPolicyPage(type, false);
-      } else if (['privacy', 'terms', 'refund', 'shipping', 'contact', 'about'].includes(h)) {
-        closeOverlaysExcept('policy');
-        openPolicyPage(h, false);
+      } else if (
+        h.startsWith('policy=') ||
+        ['privacy', 'terms', 'refund', 'shipping', 'contact', 'about'].includes(h)
+      ) {
+        closeOverlaysExcept(null);
+        if (state.activeTab !== 'home') switchTab('home', false);
+        renderHomeProducts();
+        scrollToHomeProducts();
       } else if (h.startsWith('sheet=')) {
         const s = h.split('=')[1];
         if (s === 'voice') {
