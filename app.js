@@ -762,10 +762,6 @@
             ${p.discountPct ? `<span class="price-off">${p.discountPct}% off</span>` : ''}
           </div>
           <div class="special-offer-line">₹${offerPrice} with ${offerCount} Special Offer${offerCount > 1 ? 's' : ''}</div>
-          <div class="offer-sub-line">
-            <span class="offer-pct-dot">%</span>
-            <span>₹25 off | Order NOW</span>
-          </div>
           <div class="free-delivery-line">Free Delivery</div>
           <div class="rating-row">
             <span class="rating-pill">${escapeHtml(p.rating || '4.2')} ★</span>
