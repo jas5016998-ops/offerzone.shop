@@ -1251,6 +1251,15 @@
     `;
   }
 
+  function getPdpBogoProgressText() {
+    const cartQty = getTotalCartQty();
+    const neededForFree = 3 - (cartQty % 3);
+    if (cartQty >= 3 && cartQty % 3 === 0) {
+      return `🎉 You got ${Math.floor(cartQty / 3)} FREE item(s)! Add 3 more for another FREE!`;
+    }
+    return `Add ${neededForFree} more item(s) to get 1 FREE!`;
+  }
+
   function renderPdpBody() {
     stopPdpAutoSlider();
     if (pdpSliderAbort) {
@@ -1268,6 +1277,12 @@
       .join('');
 
     $('pdpBody').innerHTML = `
+      <div class="pdp-bogo-card">
+        <div class="pdp-bogo-title">🎉 Buy 2, Get 1 FREE!</div>
+        <div class="pdp-bogo-sub">3 products chuno, sabse sasta FREE paao! 🎁</div>
+        <div class="pdp-bogo-sub">⏰ Sirf limited time ke liye!</div>
+        <div class="pdp-bogo-progress" id="pdpBogoProgress">${getPdpBogoProgressText()}</div>
+      </div>
       <div class="pdp-hero-img">
         <div class="pdp-slider-viewport" id="pdpSliderViewport">
           ${photos.map((src, idx) => `
@@ -1632,37 +1647,49 @@
 
   function calcCartTotals() {
     const shipping = selectedDeliveryMethod === 'nextday' ? 49 : 0;
-    if (directCheckoutItem && directCheckoutItem.product) {
-      const p = directCheckoutItem.product;
-      const q = directCheckoutItem.qty || 1;
-      const selling = Number(p.price || 0) * q;
-      const mrpTotal = Number(p.mrp || p.price || 0) * q;
-      const orderTotal = selling + shipping;
-      return {
-        selling,
-        mrpTotal,
-        shipping,
-        orderTotal,
-        offerTotal: orderTotal,
-        discount: Math.max(0, mrpTotal - selling)
-      };
-    }
+    const unitPrices = [];
     let selling = 0;
     let mrpTotal = 0;
-    state.cart.forEach((item) => {
-      const p = getProduct(item.productId);
-      if (!p) return;
-      selling += Number(p.price || 0) * item.qty;
-      mrpTotal += Number(p.mrp || p.price || 0) * item.qty;
-    });
-    const orderTotal = selling + (state.cart.length ? shipping : 0);
+    let activeShipping = shipping;
+
+    if (directCheckoutItem && directCheckoutItem.product) {
+      const p = directCheckoutItem.product;
+      const q = Math.max(1, Number(directCheckoutItem.qty) || 1);
+      const unitSell = Number(p.price || 0);
+      const unitMrp = Number(p.mrp || p.price || 0);
+      selling = unitSell * q;
+      mrpTotal = unitMrp * q;
+      for (let i = 0; i < q; i += 1) unitPrices.push(unitSell);
+    } else {
+      state.cart.forEach((item) => {
+        const p = getProduct(item.productId);
+        if (!p) return;
+        const unitSell = Number(p.price || 0);
+        const unitMrp = Number(p.mrp || p.price || 0);
+        selling += unitSell * item.qty;
+        mrpTotal += unitMrp * item.qty;
+        for (let i = 0; i < item.qty; i += 1) unitPrices.push(unitSell);
+      });
+      activeShipping = state.cart.length ? shipping : 0;
+    }
+
+    const freeItemsCount = Math.floor(unitPrices.length / 3);
+    unitPrices.sort((a, b) => a - b);
+    let bogoDiscount = 0;
+    for (let i = 0; i < freeItemsCount; i += 1) {
+      bogoDiscount += unitPrices[i];
+    }
+
+    const orderTotal = Math.max(0, selling - bogoDiscount) + activeShipping;
     return {
       selling,
       mrpTotal,
-      shipping: state.cart.length ? shipping : 0,
+      shipping: activeShipping,
+      freeItemsCount,
+      bogoDiscount,
       orderTotal,
       offerTotal: orderTotal,
-      discount: Math.max(0, mrpTotal - selling)
+      discount: Math.max(0, mrpTotal - selling) + bogoDiscount
     };
   }
 
@@ -1761,6 +1788,10 @@
               </div>
             `;
           }).join('')}
+          <div class="co-bogo-offer-box">
+            <div class="co-bogo-offer-line">Offer: Buy 2 Get 1 Free 🎁</div>
+            <div class="co-bogo-offer-line">You got <span class="co-bogo-free-num ${totals.freeItemsCount > 0 ? 'unlocked' : ''}">${totals.freeItemsCount}</span> item(s) free!</div>
+          </div>
         </div>
 
         <div class="co-section-card">
@@ -1785,6 +1816,7 @@
 
         <div class="co-section-card">
           <div class="co-summary-row"><span class="label">Total Product Price:</span><span class="val">₹${totals.selling.toFixed(2)}</span></div>
+          ${totals.bogoDiscount > 0 ? `<div class="co-summary-divider"></div><div class="co-summary-row"><span class="label" style="color:var(--meesho-green);font-weight:700;">Buy 2 Get 1 Free Discount:</span><span class="co-free-val">-₹${totals.bogoDiscount.toFixed(2)}</span></div>` : ''}
           <div class="co-summary-divider"></div>
           <div class="co-summary-row"><span class="label">Shipping:</span>${totals.shipping > 0 ? `<span class="val">₹${totals.shipping.toFixed(2)}</span>` : '<span class="co-free-val">FREE</span>'}</div>
           <div class="co-summary-divider"></div>
@@ -1998,6 +2030,7 @@
           <div class="pay-price-details">
             <div style="font-size:14.5px;font-weight:800;color:var(--ink-primary);margin-bottom:7px;">Price Details (${directCheckoutItem ? (directCheckoutItem.qty || 1) : getTotalCartQty()} Items)</div>
             <div class="pay-price-row"><span>Total Product Price</span><span>₹${totals.selling.toFixed(2)}</span></div>
+            ${totals.bogoDiscount > 0 ? `<div class="pay-price-row"><span>Buy 2 Get 1 Free Discount</span><span style="color:var(--meesho-green);font-weight:700;">-₹${totals.bogoDiscount.toFixed(2)}</span></div>` : ''}
             <div class="pay-price-row"><span>Delivery Charges</span>${totals.shipping > 0 ? `<span>₹${totals.shipping.toFixed(2)}</span>` : '<span style="color:var(--meesho-green);font-weight:700;">FREE</span>'}</div>
             <div class="pay-price-row" style="border-top:1px dashed #CBD5E1;margin-top:6px;padding-top:8px;font-size:15px;font-weight:800;color:var(--ink-primary);">
               <span>Order Total</span><span>₹${amount.toFixed(2)}</span>
@@ -4124,6 +4157,9 @@
 
     $('pdpAddToCartBtn').addEventListener('click', () => {
       addToCart(currentPdp, pdpSelectedSize, pdpSelectedStyle);
+      if ($('pdpBogoProgress')) {
+        $('pdpBogoProgress').textContent = getPdpBogoProgressText();
+      }
       showToast('Added to Cart!');
     });
 
