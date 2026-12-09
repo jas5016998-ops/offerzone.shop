@@ -1892,11 +1892,8 @@
       const amount = totals.orderTotal;
 
       const enabledList = [];
-      if (payCfg.enableGpay !== false) enabledList.push('gpay');
       if (payCfg.enablePhonePe !== false) enabledList.push('phonepe');
       if (payCfg.enablePaytm !== false) enabledList.push('paytm');
-      if (payCfg.enableBhim !== false) enabledList.push('bhim_upi');
-      if (payCfg.enableWhatsapp !== false) enabledList.push('whatspp_pay');
       if (payCfg.enableScanQr !== false) enabledList.push('qr_code');
       if (payCfg.enableCod !== false) enabledList.push('cod');
       if (!enabledList.includes(selectedPayment) && enabledList.length) {
@@ -1909,18 +1906,26 @@
         : 'Pay Now';
 
       const upiMethods = [
-        { id: 'gpay', label: 'Google Pay', icon: 'assets/icon-gpay.svg', enabled: payCfg.enableGpay !== false },
-        { id: 'phonepe', label: 'PhonePe', icon: 'assets/icon-phonepe.svg', enabled: payCfg.enablePhonePe !== false },
-        { id: 'paytm', label: 'Paytm', icon: 'assets/icon-paytm.svg', enabled: payCfg.enablePaytm !== false },
-        { id: 'bhim_upi', label: 'BHIM UPI', icon: 'assets/icon-bhim.svg', enabled: payCfg.enableBhim !== false },
-        { id: 'whatspp_pay', label: 'WhatsApp Pay', icon: 'assets/icon-whatsapp.svg', enabled: payCfg.enableWhatsapp !== false },
-        { id: 'qr_code', label: 'Scan QR Code', icon: 'assets/pay-scan.png', enabled: payCfg.enableScanQr !== false }
+        { id: 'phonepe', label: 'PhonePe', alt: 'PhonePe', icon: 'assets/icon-phonepe.svg', enabled: payCfg.enablePhonePe !== false },
+        { id: 'paytm', label: 'Paytm', alt: 'Paytm', icon: 'assets/icon-paytm.svg', enabled: payCfg.enablePaytm !== false },
+        { id: 'qr_code', label: 'Pay Using QR Code <span class="ms-qr-discount-tag">(10% Discount Applied)</span>', alt: 'Pay Using QR Code', icon: 'assets/pay-scan.png', enabled: payCfg.enableScanQr !== false }
       ].filter((m) => m.enabled);
 
       body.innerHTML = `
         ${buildCheckoutStepperHtml(3)}
         <div class="ms-pay-wrap">
           <div class="ms-pay-heading">Select Payment Method</div>
+          <div class="ms-cashback-banner">
+            <span class="ms-cashback-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                <path d="M14 1.5l2.5 2.1 3.3-.2 1.2 3.1 3 1.4-.4 3.3 2 2.6-2 2.6.4 3.3-3 1.4-1.2 3.1-3.3-.2L14 26.5l-2.5-2.1-3.3.2-1.2-3.1-3-1.4.4-3.3-2-2.6 2-2.6-.4-3.3 3-1.4 1.2-3.1 3.3.2L14 1.5Z" fill="#038D63"/>
+                <circle cx="11.2" cy="11.2" r="1.5" fill="#FFFFFF"/>
+                <circle cx="16.8" cy="16.8" r="1.5" fill="#FFFFFF"/>
+                <line x1="17" y1="10.8" x2="11" y2="17.2" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="ms-cashback-text">Pay online &amp; get 10% CashBack</span>
+          </div>
           <div class="ms-pay-section-label">PAY ONLINE</div>
 
           ${upiMethods.length ? `
@@ -1939,7 +1944,7 @@
                       <span class="ms-plan-radio"></span>
                       <span class="ms-plan-title">${m.label}</span>
                     </div>
-                    <img src="${m.icon}" alt="${m.label}" class="ms-plan-logo" />
+                    <img src="${m.icon}" alt="${escapeHtml(m.alt || m.label)}" class="ms-plan-logo" />
                   </div>
                 `).join('')}
               </div>
