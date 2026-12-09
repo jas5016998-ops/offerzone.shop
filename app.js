@@ -1940,15 +1940,31 @@
             </div>
           ` : ''}
 
-          <div class="ms-pay-section-label">CASH ON DELIVERY</div>
-          <div class="ms-upi-box">
-            <div class="ms-plan-row" id="codUnavailableRow" style="cursor:not-allowed;background:#FAFAFC;opacity:0.92;align-items:center;">
-              <div class="ms-plan-left" style="align-items:flex-start;">
-                <span class="ms-plan-radio" style="border-color:#CBD5E1;opacity:0.5;margin-top:2px;"></span>
-                <div>
-                  <div class="ms-plan-title" style="color:#64748B;">Cash on Delivery</div>
-                  <div style="font-size:11.5px;color:#DC2626;font-weight:600;margin-top:2px;">Cash on Delivery is not available for this address</div>
-                </div>
+          <div class="ms-other-options-section">
+            <div class="ms-other-options-title">OTHER OPTIONS</div>
+            <div class="ms-other-opt-card" id="cardUnavailableRow">
+              <div class="ms-other-opt-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="5" width="20" height="14" rx="2"/>
+                  <line x1="2" y1="10" x2="22" y2="10"/>
+                </svg>
+              </div>
+              <div class="ms-other-opt-text">
+                <div class="ms-other-opt-title">Credit / Debit Card</div>
+                <div class="ms-other-opt-sub">Temporarily unavailable</div>
+              </div>
+            </div>
+            <div class="ms-other-opt-card" id="codUnavailableRow" style="margin-bottom:0;">
+              <div class="ms-other-opt-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="6" width="20" height="12" rx="2"/>
+                  <circle cx="12" cy="12" r="2.5"/>
+                  <path d="M6 12h.01M18 12h.01"/>
+                </svg>
+              </div>
+              <div class="ms-other-opt-text">
+                <div class="ms-other-opt-title">Pay on Delivery</div>
+                <div class="ms-other-opt-sub">Delivery is not available in your Pincode</div>
               </div>
             </div>
           </div>
@@ -1974,8 +1990,12 @@
         });
       });
 
+      $('cardUnavailableRow')?.addEventListener('click', () => {
+        showToast('Credit / Debit Card is temporarily unavailable. Please pay via UPI.');
+      });
+
       $('codUnavailableRow')?.addEventListener('click', () => {
-        showToast('Cash on Delivery is not available for this address. Please pay via UPI.');
+        showToast('Pay on Delivery is not available in your Pincode. Please pay via UPI.');
       });
 
       if (selectedPayment === 'qr_code' && upiAwaitingConfirm && $('msQrImg') && window._lastQrSrc) {
