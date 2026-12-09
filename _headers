@@ -4,6 +4,8 @@
   Cache-Control: public, max-age=0, must-revalidate
 /admin
   Cache-Control: public, max-age=0, must-revalidate
+/admin.html
+  Cache-Control: public, max-age=0, must-revalidate
 /styles.css
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /data.js
