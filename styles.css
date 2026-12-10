@@ -1664,6 +1664,42 @@ input {
   font-weight: 500;
 }
 
+.pdp-details-section {
+  padding-bottom: 12px;
+}
+
+.pdp-details-heading {
+  font-size: 16px;
+  font-weight: 800;
+  color: #1D1E26;
+  margin-bottom: 10px;
+}
+
+.pdp-detail-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 -14px 12px;
+  background: #FFFFFF;
+}
+
+.pdp-detail-gallery:last-child {
+  margin-bottom: 0;
+}
+
+.pdp-detail-gallery-item {
+  width: 100%;
+  background: #FFFFFF;
+  cursor: pointer;
+}
+
+.pdp-detail-gallery-item img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
 /* PDP 3-Column Trust Strip above Size */
 .pdp-trust-strip-wrap {
   padding-top: 10px;

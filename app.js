@@ -1401,10 +1401,19 @@
         </div>
       </div>
 
-      <div class="pdp-section">
-        <div class="pdp-option-title">Product Details</div>
+      <div class="pdp-section pdp-details-section">
+        <div class="pdp-option-title pdp-details-heading">Product Details</div>
+        ${photos.length ? `
+          <div class="pdp-detail-gallery">
+            ${photos.map((src, idx) => `
+              <div class="pdp-detail-gallery-item" data-preview-src="${escapeHtml(src)}">
+                <img src="${escapeHtml(src)}" alt="${escapeHtml(p.title)} detail ${idx + 1}" loading="lazy" />
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
         ${p.description ? `<p class="pdp-description-text">${escapeHtml(p.description)}</p>` : ''}
-        <dl class="pdp-spec-list">${specsHtml}</dl>
+        ${specsHtml ? `<dl class="pdp-spec-list">${specsHtml}</dl>` : ''}
       </div>
 
       ${buildPdpReviewsHtml(p, photos)}
