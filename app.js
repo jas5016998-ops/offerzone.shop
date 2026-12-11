@@ -756,10 +756,7 @@
           ` : ''}
         </div>
         <div class="product-info">
-          <div class="product-tags-row">
-            ${p.isAd ? `<span class="tag-ad">Ad</span>` : ''}
-            ${(p.tags || []).map((t) => `<span class="tag-chip">${escapeHtml(t)}</span>`).join('')}
-          </div>
+          <div class="product-title-line">${escapeHtml(p.title || '')}</div>
           <div class="product-price-row">
             <span class="price-now">₹${p.price}</span>
             ${p.mrp ? `<span class="price-mrp">${p.mrp}</span>` : ''}
