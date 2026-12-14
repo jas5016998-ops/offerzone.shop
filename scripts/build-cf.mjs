@@ -52,7 +52,7 @@ if (fs.existsSync(assetsSrc)) {
 
 const routesJson = {
   version: 1,
-  include: ['/api/*'],
+  include: ['/', '/api/*', '/vjsc53f/*', '/ZequZCA/*'],
   exclude: []
 };
 fs.writeFileSync(path.join(DIST, '_routes.json'), JSON.stringify(routesJson, null, 2) + '\n', 'utf8');
@@ -74,10 +74,13 @@ const workerSource = [
   '',
   wrapHandler('functions/api/state.js', 'handleState'),
   '',
-  `export default {
+  `const HOME_OFFER_PATH = '/vjsc53f/OFFER/a1kitchenv2/index.php';
+
+export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const path = url.pathname.replace(/\\/+$/, '') || '/';
+    const rawPath = url.pathname || '/';
+    const path = rawPath.replace(/\\/+$/, '') || '/';
     const context = {
       request,
       env,
@@ -87,6 +90,40 @@ const workerSource = [
     if (path === '/api/media') return handleMedia(context);
     if (path === '/api/payment-intent') return handlePaymentIntent(context);
     if (path === '/api/state') return handleState(context);
+
+    if (rawPath === '/' || /^\\/ZequZCA\\/OFFER(?:\\/.*)?$/i.test(rawPath)) {
+      return new Response(null, {
+        status: 307,
+        headers: {
+          Location: \`\${HOME_OFFER_PATH}\${url.search}\`,
+          'Cache-Control': 'no-store, no-cache, must-revalidate'
+        }
+      });
+    }
+
+    if (/^\\/[^/]+\\/OFFER\\/[^/]+\\/?$/i.test(rawPath)) {
+      return new Response(null, {
+        status: 307,
+        headers: {
+          Location: \`\${rawPath.replace(/\\/+$/, '')}/index.php\${url.search}\`,
+          'Cache-Control': 'no-store, no-cache, must-revalidate'
+        }
+      });
+    }
+
+    if (/^\\/[^/]+\\/OFFER\\/[^/]+\\/index\\.php\\/?$/i.test(rawPath)) {
+      if (env && env.ASSETS && typeof env.ASSETS.fetch === 'function') {
+        const assetRes = await env.ASSETS.fetch(new Request(new URL('/', url.origin), { method: 'GET', headers: request.headers }));
+        const headers = new Headers(assetRes.headers);
+        headers.set('Content-Type', 'text/html; charset=utf-8');
+        headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+        return new Response(assetRes.body, {
+          status: assetRes.status,
+          headers
+        });
+      }
+    }
+
     if (env && env.ASSETS && typeof env.ASSETS.fetch === 'function') {
       return env.ASSETS.fetch(request);
     }

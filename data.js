@@ -1,8 +1,8 @@
 window.APP_DATA = {
   defaultSettings: {
-    storeName: 'mesho-dhamaka',
-    domain: 'mesho-dhamaka.shop',
-    supportEmail: 'support@mesho-dhamaka.shop',
+    storeName: 'Offer Zonee',
+    domain: 'offerzonee.shop',
+    supportEmail: 'support@offerzonee.shop',
     supportPhone: '+91 98765 43210',
     businessAddress: 'Shop 12, Flora Fountain, Fort, Mumbai, Maharashtra - 400001, India',
     businessHours: 'Mon - Sat, 10:00 AM - 7:00 PM IST',
@@ -30,31 +30,31 @@ window.APP_DATA = {
     {
       id: 'for-you',
       label: 'For You',
-      image: 'assets/cat-foryou.png',
+      image: '/assets/cat-foryou.png',
       badge: ''
     },
     {
       id: 'western-wear',
       label: 'Western Wear',
-      image: 'assets/cat-western.png',
+      image: '/assets/cat-western.png',
       badge: ''
     },
     {
       id: 'cases-covers',
       label: 'Cases & Covers',
-      image: 'assets/cat-cases.png',
+      image: '/assets/cat-cases.png',
       badge: ''
     },
     {
       id: 'trending',
       label: 'Trending',
-      image: 'assets/cat-trending.png',
+      image: '/assets/cat-trending.png',
       badge: ''
     },
     {
       id: 'gold',
       label: 'Gold',
-      image: 'assets/cat-gold.png',
+      image: '/assets/cat-gold.png',
       badge: '+ Gold'
     }
   ],
@@ -63,27 +63,27 @@ window.APP_DATA = {
     {
       id: 'face-wash',
       label: 'Face Wash',
-      image: 'assets/sub-facewash.png'
+      image: '/assets/sub-facewash.png'
     },
     {
       id: 'bangles',
       label: 'Bangles & Bracelets',
-      image: 'assets/sub-bangles.png'
+      image: '/assets/sub-bangles.png'
     },
     {
       id: 'kurti-dupatta',
       label: 'Kurti With Dupatta &...',
-      image: 'assets/sub-kurti-dup.png'
+      image: '/assets/sub-kurti-dup.png'
     },
     {
       id: 'kurtis-kurtas',
       label: 'Kurtis & Kurtas',
-      image: 'assets/sub-kurtis.png'
+      image: '/assets/sub-kurtis.png'
     },
     {
       id: 'flats',
       label: 'Flats',
-      image: 'assets/sub-flats.png'
+      image: '/assets/sub-flats.png'
     }
   ],
 
@@ -91,7 +91,7 @@ window.APP_DATA = {
     {
       id: 'M-101',
       title: 'Royal Blue Georgette A-line Keyhole Maxi Dress',
-      image: 'assets/prod-dress.jpg',
+      image: '/assets/prod-dress.jpg',
       primaryCat: 'for-you',
       subCat: 'kurtis-kurtas',
       tags: ['Georgette', 'A-line'],
@@ -120,7 +120,7 @@ window.APP_DATA = {
     {
       id: 'M-102',
       title: 'Ghar Soaps Magic Face Wash Saffron & Lactic Acid (Pack of 2)',
-      image: 'assets/prod-facewash.png',
+      image: '/assets/prod-facewash.png',
       primaryCat: 'for-you',
       subCat: 'face-wash',
       tags: ['Ghar Soaps', 'Face Wash'],
@@ -149,7 +149,7 @@ window.APP_DATA = {
     {
       id: 'M-103',
       title: 'Navy Blue Embroidered Kurti With Pant & Dupatta Set',
-      image: 'assets/prod-kurti-dup.jpg',
+      image: '/assets/prod-kurti-dup.jpg',
       primaryCat: 'trending',
       subCat: 'kurti-dupatta',
       tags: ['Rayon', 'Kurti Set'],
@@ -178,7 +178,7 @@ window.APP_DATA = {
     {
       id: 'M-104',
       title: 'Pastel Pink Puff Sleeve Smocked Western Crop Top',
-      image: 'assets/prod-western.jpg',
+      image: '/assets/prod-western.jpg',
       primaryCat: 'western-wear',
       subCat: 'kurtis-kurtas',
       tags: ['Western', 'Puff Sleeve'],
@@ -207,7 +207,7 @@ window.APP_DATA = {
     {
       id: 'M-105',
       title: 'Rajasthani Red & Gold Lac Bridal Bangles Combo Set',
-      image: 'assets/prod-bangles.jpg',
+      image: '/assets/prod-bangles.jpg',
       primaryCat: 'gold',
       subCat: 'bangles',
       tags: ['Gold Plated', 'Bangles'],
@@ -236,7 +236,7 @@ window.APP_DATA = {
     {
       id: 'M-106',
       title: 'White Bow Tie Comfortable Daily Flat Sandals',
-      image: 'assets/prod-flats.jpg',
+      image: '/assets/prod-flats.jpg',
       primaryCat: 'trending',
       subCat: 'flats',
       tags: ['Flats', 'Comfort'],
@@ -265,7 +265,7 @@ window.APP_DATA = {
     {
       id: 'M-107',
       title: 'Banarasi Green & Red Kanjivaram Silk Gold Border Saree',
-      image: 'assets/prod-saree.jpg',
+      image: '/assets/prod-saree.jpg',
       primaryCat: 'gold',
       subCat: 'kurti-dupatta',
       tags: ['Gold', 'Silk Saree'],
@@ -294,7 +294,7 @@ window.APP_DATA = {
     {
       id: 'M-108',
       title: 'Shockproof Clear & Pastel Matte Camera Guard Back Cover',
-      image: 'assets/prod-cases.jpg',
+      image: '/assets/prod-cases.jpg',
       primaryCat: 'cases-covers',
       subCat: 'face-wash',
       tags: ['Shockproof', 'Cases'],

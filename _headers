@@ -1,5 +1,7 @@
 /
   Cache-Control: public, max-age=0, must-revalidate
+/vjsc53f/OFFER/a1kitchenv2/index.php
+  Cache-Control: no-cache, no-store, must-revalidate
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
 /admin

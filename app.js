@@ -1,7 +1,9 @@
 (() => {
   const DATA = window.APP_DATA;
   const STORAGE_KEY = 'mesho_dhamaka_state_v3';
-  const LEGACY_BRAND_RE = /offer[\s_-]*zonee?/i;
+  const LEGACY_BRAND_RE = /mesho[\s_-]*dhamaka/i;
+  const LEGACY_OFFER_RE = /offer[\s_-]*zonee?/i;
+  const HOME_OFFER_PATH = '/vjsc53f/OFFER/a1kitchenv2/index.php';
   const ADMIN_AUTH_KEY = 'mesho_dhamaka_admin_auth_v1';
   const ADMIN_TOKEN_KEY = 'mesho_dhamaka_admin_token_v1';
   const ADMIN_FALLBACK_HASH = 'ec644cc73871aa75b99939c156eaf5e034773db24eeedd9529346a9b28d0a9aa';
@@ -78,17 +80,48 @@
     return JSON.parse(JSON.stringify(obj));
   }
 
+  function getLiveCustomDomain() {
+    const rawHost = String(window.location.hostname || '').replace(/^www\./i, '').toLowerCase();
+    if (!rawHost || rawHost === 'localhost' || rawHost === '127.0.0.1' || rawHost.endsWith('.pages.dev') || rawHost.endsWith('.vercel.app')) {
+      return '';
+    }
+    return rawHost;
+  }
+
   function normalizeLegacyBrandSettings(s) {
     if (!s || typeof s !== 'object') return s;
-    if (LEGACY_BRAND_RE.test(s.storeName || '')) s.storeName = DATA.defaultSettings.storeName;
-    if (LEGACY_BRAND_RE.test(s.domain || '')) s.domain = DATA.defaultSettings.domain;
-    if (LEGACY_BRAND_RE.test(s.supportEmail || '')) s.supportEmail = DATA.defaultSettings.supportEmail;
-    if (s.payment && typeof s.payment === 'object') {
-      if (LEGACY_BRAND_RE.test(s.payment.payeeName || '')) s.payment.payeeName = DATA.defaultSettings.payment.payeeName;
-      if (LEGACY_BRAND_RE.test(s.payment.upiId || '')) s.payment.upiId = DATA.defaultSettings.payment.upiId;
-      if (LEGACY_BRAND_RE.test(s.payment.txNotePrefix || '')) s.payment.txNotePrefix = DATA.defaultSettings.payment.txNotePrefix;
+    const liveDomain = getLiveCustomDomain();
+    const targetDomain = liveDomain || DATA.defaultSettings.domain;
+    if (LEGACY_BRAND_RE.test(s.storeName || '') || !String(s.storeName || '').trim()) {
+      s.storeName = DATA.defaultSettings.storeName;
+    }
+    if (LEGACY_BRAND_RE.test(s.domain || '') || !String(s.domain || '').trim() || (liveDomain && String(s.domain || '').toLowerCase() !== liveDomain)) {
+      s.domain = targetDomain;
+    }
+    if (LEGACY_BRAND_RE.test(s.supportEmail || '') || !String(s.supportEmail || '').trim()) {
+      s.supportEmail = `support@${targetDomain}`;
+    } else if (liveDomain) {
+      const emailDomain = String(s.supportEmail || '').split('@')[1]?.toLowerCase() || '';
+      if (!emailDomain || LEGACY_BRAND_RE.test(emailDomain) || LEGACY_OFFER_RE.test(emailDomain)) {
+        s.supportEmail = `support@${liveDomain}`;
+      }
     }
     return s;
+  }
+
+  function normalizeAssetUrl(u) {
+    return typeof u === 'string' && u.startsWith('/assets/') ? `/${u}` : u;
+  }
+
+  function normalizeProductsMedia(products) {
+    return (products || []).map((p) => {
+      if (!p) return p;
+      return {
+        ...p,
+        image: normalizeAssetUrl(p.image),
+        images: Array.isArray(p.images) ? p.images.map(normalizeAssetUrl) : p.images
+      };
+    });
   }
 
   function loadState() {
@@ -103,7 +136,7 @@
           subFilterActive: false,
           searchQuery: '',
           location: parsed.location || { city: 'Mumbai', pin: '400001', state: 'Maharashtra' },
-          products: Array.isArray(parsed.products) && parsed.products.length ? parsed.products : clone(DATA.products),
+          products: normalizeProductsMedia(Array.isArray(parsed.products) && parsed.products.length ? parsed.products : clone(DATA.products)),
           settings: (() => {
             const s = {
               ...clone(DATA.defaultSettings),
@@ -128,7 +161,7 @@
       subFilterActive: false,
       searchQuery: '',
       location: { city: 'Mumbai', pin: '400001', state: 'Maharashtra' },
-      products: clone(DATA.products),
+      products: normalizeProductsMedia(clone(DATA.products)),
       settings: clone(DATA.defaultSettings),
       cart: clone(DATA.defaultCart),
       wishlist: [],
@@ -204,9 +237,9 @@
   }
 
   function getProductImages(p) {
-    if (Array.isArray(p?.images) && p.images.length) return p.images.slice(0, 8);
-    if (p?.image) return [p.image];
-    return ['assets/prod-dress.jpg'];
+    if (Array.isArray(p?.images) && p.images.length) return p.images.slice(0, 8).map(normalizeAssetUrl);
+    if (p?.image) return [normalizeAssetUrl(p.image)];
+    return ['/assets/prod-dress.jpg'];
   }
 
   const timers = {};
@@ -446,7 +479,7 @@
       let changed = false;
       if (data.catalog) {
         if (Array.isArray(data.catalog.products) && data.catalog.products.length) {
-          state.products = data.catalog.products;
+          state.products = normalizeProductsMedia(data.catalog.products);
           changed = true;
         }
         if (data.catalog.settings) {
@@ -646,9 +679,10 @@
     const el = $('footerBizMeta');
     if (!el) return;
     const hours = s.businessHours || DATA.defaultSettings.businessHours;
+    const telHref = String(s.supportPhone || '').replace(/[^+\d]/g, '');
     el.innerHTML = `
       <strong>${escapeHtml(s.storeName)}</strong> (${escapeHtml(s.domain)}) &bull; ${escapeHtml(s.businessAddress)}<br/>
-      Support: ${escapeHtml(s.supportEmail)} &bull; ${escapeHtml(s.supportPhone)} &bull; ${escapeHtml(hours)}<br/>
+      Support: <a href="mailto:${escapeHtml(s.supportEmail)}">${escapeHtml(s.supportEmail)}</a> &bull; <a href="tel:${escapeHtml(telHref)}">${escapeHtml(s.supportPhone)}</a> &bull; ${escapeHtml(hours)}<br/>
       &copy; ${new Date().getFullYear()} ${escapeHtml(s.storeName)}. All rights reserved.
     `;
     if ($('adminBrandTitle')) {
@@ -886,10 +920,12 @@
     if (list.length === 0) {
       grid.innerHTML = '';
       empty.classList.remove('hidden');
+      $('homeFeedLoader')?.classList.add('hidden');
       return;
     }
 
     empty.classList.add('hidden');
+    $('homeFeedLoader')?.classList.remove('hidden');
     grid.innerHTML = list.map(buildProductCardHtml).join('');
     attachProductGridEvents(grid);
   }
@@ -1041,7 +1077,7 @@
         ${ord.items.map((it) => {
           const p = getProduct(it.productId);
           const title = p ? p.title : (it.title || it.productId);
-          const img = p ? p.image : (it.image || 'assets/prod-dress.jpg');
+          const img = p ? p.image : (it.image || '/assets/prod-dress.jpg');
           return `
             <div class="order-item-row" data-pid="${escapeHtml(it.productId)}">
               <img src="${escapeHtml(img)}" alt="${escapeHtml(title)}" />
@@ -1140,7 +1176,7 @@
     const imgMore = Math.max(4, imgTotal - 3);
     const vidMore = Math.max(2, vidTotal - 3);
 
-    const galleryPool = (photos && photos.length ? photos : [p.image || 'assets/prod-dress.jpg']);
+    const galleryPool = (photos && photos.length ? photos : [p.image || '/assets/prod-dress.jpg']);
     const tilePhotos = [0, 1, 2, 3].map((idx) => galleryPool[idx % galleryPool.length]);
 
     const reviewerNames = [
@@ -1841,7 +1877,7 @@
         </div>
 
         <div class="co-safety-card">
-          <img alt="Your Safety, Our Priority" class="co-safety-img" src="assets/safety-priority.jpg?v=20261201e" />
+          <img alt="Your Safety, Our Priority" class="co-safety-img" src="/assets/safety-priority.jpg?v=20261201e" />
         </div>
       `;
 
@@ -1955,9 +1991,9 @@
         : 'Pay Now';
 
       const upiMethods = [
-        { id: 'phonepe', label: 'PhonePe', alt: 'PhonePe', icon: 'assets/icon-phonepe.svg', enabled: payCfg.enablePhonePe !== false },
-        { id: 'paytm', label: 'Paytm', alt: 'Paytm', icon: 'assets/icon-paytm.svg', enabled: payCfg.enablePaytm !== false },
-        { id: 'qr_code', label: 'Pay Using QR Code <span class="ms-qr-discount-tag">(10% Discount Applied)</span>', alt: 'Pay Using QR Code', icon: 'assets/pay-scan.png', enabled: payCfg.enableScanQr !== false }
+        { id: 'phonepe', label: 'PhonePe', alt: 'PhonePe', icon: '/assets/icon-phonepe.svg', enabled: payCfg.enablePhonePe !== false },
+        { id: 'paytm', label: 'Paytm', alt: 'Paytm', icon: '/assets/icon-paytm.svg', enabled: payCfg.enablePaytm !== false },
+        { id: 'qr_code', label: 'Pay Using QR Code <span class="ms-qr-discount-tag">(10% Discount Applied)</span>', alt: 'Pay Using QR Code', icon: '/assets/pay-scan.png', enabled: payCfg.enableScanQr !== false }
       ].filter((m) => m.enabled);
 
       body.innerHTML = `
@@ -2256,13 +2292,99 @@
   }
 
   // ================= LEGAL / POLICY PAGES (FB ADS COMPLIANCE) =================
-  function openPolicyPage(type, updateHash = true) {
+  const POLICY_ITEMS = [
+    { id: 'about', label: 'About Us' },
+    { id: 'contact', label: 'Contact Us' },
+    { id: 'privacy', label: 'Privacy Policy' },
+    { id: 'refund', label: 'Return & Refund' },
+    { id: 'shipping', label: 'Shipping Policy' },
+    { id: 'cancellation', label: 'Cancellation' },
+    { id: 'terms', label: 'Terms of Service' },
+    { id: 'payment', label: 'Payment & UPI' },
+    { id: 'faq', label: 'FAQs & Help' }
+  ];
+
+  const POLICY_ALIAS_MAP = {
+    about: 'about',
+    'about-us': 'about',
+    contact: 'contact',
+    'contact-us': 'contact',
+    privacy: 'privacy',
+    'privacy-policy': 'privacy',
+    refund: 'refund',
+    returns: 'refund',
+    return: 'refund',
+    'return-refund': 'refund',
+    'refund-policy': 'refund',
+    shipping: 'shipping',
+    'shipping-policy': 'shipping',
+    delivery: 'shipping',
+    cancellation: 'cancellation',
+    cancel: 'cancellation',
+    'cancellation-policy': 'cancellation',
+    terms: 'terms',
+    'terms-of-service': 'terms',
+    'terms-and-conditions': 'terms',
+    payment: 'payment',
+    payments: 'payment',
+    security: 'payment',
+    faq: 'faq',
+    faqs: 'faq',
+    help: 'faq'
+  };
+
+  let policyOpenedFromStore = false;
+
+  function normalizePolicyType(rawType) {
+    const key = String(rawType || '').trim().toLowerCase();
+    return POLICY_ALIAS_MAP[key] || 'about';
+  }
+
+  function renderPolicyNavPills(activeType) {
+    const navEl = $('policyNavPills');
+    if (!navEl) return;
+    navEl.innerHTML = POLICY_ITEMS.map((item) => `
+      <button type="button" class="policy-nav-pill ${item.id === activeType ? 'active' : ''}" data-policy-tab="${item.id}">
+        ${escapeHtml(item.label)}
+      </button>
+    `).join('');
+
+    navEl.querySelectorAll('[data-policy-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextType = btn.dataset.policyTab;
+        if (!nextType || nextType === activeType) return;
+        openPolicyPage(nextType, false);
+        if (!isSyncingHash) {
+          history.replaceState(null, '', `#policy=${nextType}`);
+        }
+      });
+    });
+
+    const activeBtn = navEl.querySelector('.policy-nav-pill.active');
+    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+      activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }
+
+  function openPolicyPage(rawType, updateHash = true) {
+    const type = normalizePolicyType(rawType);
     const s = state.settings;
     const payCfg = s.payment || DATA.defaultSettings.payment;
     const hasCod = payCfg.enableCod === true;
+    const enabledUpiApps = [
+      payCfg.enablePhonePe !== false ? 'PhonePe' : '',
+      payCfg.enablePaytm !== false ? 'Paytm' : '',
+      payCfg.enableScanQr !== false ? 'UPI QR Code' : ''
+    ].filter(Boolean);
+    const upiSummaryText = enabledUpiApps.length ? enabledUpiApps.join(', ') : 'Verified UPI Apps';
     const paymentSummary = hasCod
-      ? 'Cash on Delivery (COD) &amp; Secure Online UPI Payments available across serviceable Indian pincodes'
-      : 'Secure Online UPI Payments (GPay, PhonePe, Paytm, BHIM UPI &amp; QR) across serviceable Indian pincodes';
+      ? `Cash on Delivery (COD) &amp; Secure Online UPI Payments (${escapeHtml(upiSummaryText)}) across serviceable Indian pincodes`
+      : `Secure Online UPI Payments (${escapeHtml(upiSummaryText)}) across serviceable Indian pincodes`;
+
+    const hours = s.businessHours || DATA.defaultSettings.businessHours;
+    const returnDays = s.returnDays || DATA.defaultSettings.returnDays || '7 Days';
+    const shippingWindow = s.shippingWindow || DATA.defaultSettings.shippingWindow || '3 - 5 Business Days';
+    const telHref = String(s.supportPhone || '').replace(/[^+\d]/g, '');
 
     const titles = {
       about: `About ${s.storeName}`,
@@ -2270,83 +2392,174 @@
       privacy: 'Privacy Policy',
       refund: 'Return & Refund Policy',
       shipping: 'Shipping & Delivery Policy',
-      terms: 'Terms & Conditions'
+      cancellation: 'Cancellation Policy',
+      terms: 'Terms of Service',
+      payment: 'Payment & Security Policy',
+      faq: 'FAQs & Help Center'
     };
     $('policyTitle').textContent = titles[type] || 'Store Policy';
 
+    const metaBanner = `<div class="policy-meta-banner">Last Updated: December 2026 &bull; Applicable to https://${escapeHtml(s.domain)}</div>`;
+
     const contentMap = {
       about: `
+        ${metaBanner}
         <h3>Who We Are</h3>
-        <p><strong>${escapeHtml(s.storeName)}</strong> (${escapeHtml(s.domain)}) is an independent Indian online retail store offering curated ethnic wear, western tops, kids fashion, skincare essentials, jewellery, footwear, and mobile accessories at transparent, value-driven prices.</p>
+        <p><strong>${escapeHtml(s.storeName)}</strong> (${escapeHtml(s.domain)}) is an independent Indian online retail storefront offering curated ethnic wear, kurti sets, sarees, western tops, jewellery &amp; bangles, footwear, skincare essentials, and mobile accessories at direct, value-driven prices.</p>
         <h3>Why Shop With Us</h3>
         <ul>
-          <li>Clear INR pricing with no hidden checkout surprises</li>
-          <li>${escapeHtml(s.returnDays)} hassle-free return and exchange support</li>
-          <li>${paymentSummary}</li>
-          <li>Dedicated customer support at ${escapeHtml(s.supportEmail)}</li>
+          <li><strong>Transparent INR Pricing:</strong> All product prices are inclusive of applicable taxes with no hidden checkout fees.</li>
+          <li><strong>Value Offers:</strong> Automatic <strong>Buy 2 Get 1 Free</strong> deals on eligible cart combinations (lowest-priced item free in multiples of 3).</li>
+          <li><strong>${escapeHtml(returnDays)} Easy Returns:</strong> Simple replacement, size exchange, or refund support for damaged, defective, or incorrect items.</li>
+          <li><strong>Fast Dispatch:</strong> Free standard shipping across India (${escapeHtml(shippingWindow)}), plus optional Next-Day Delivery (₹49) where available.</li>
+          <li><strong>Payments:</strong> ${paymentSummary}.</li>
         </ul>
+        <div class="policy-info-card">
+          <ul>
+            <li><strong>Trade Name:</strong> ${escapeHtml(s.storeName)}</li>
+            <li><strong>Registered Address:</strong> ${escapeHtml(s.businessAddress)}</li>
+            <li><strong>Support Email:</strong> <a href="mailto:${escapeHtml(s.supportEmail)}">${escapeHtml(s.supportEmail)}</a></li>
+            <li><strong>Working Hours:</strong> ${escapeHtml(hours)}</li>
+          </ul>
+        </div>
       `,
       contact: `
+        ${metaBanner}
         <h3>Customer Support &amp; Grievance Contact</h3>
-        <p>We are committed to resolving all order, sizing, return, and shipping queries promptly within 24–48 business hours.</p>
+        <p>We are committed to resolving all order, sizing, cancellation, return, and shipping queries promptly. Support tickets are acknowledged within 24 hours and resolved within 24–48 business hours.</p>
+        <div class="policy-info-card">
+          <ul>
+            <li><strong>Business / Trade Name:</strong> ${escapeHtml(s.storeName)}</li>
+            <li><strong>Website:</strong> https://${escapeHtml(s.domain)}</li>
+            <li><strong>Support Email:</strong> <a href="mailto:${escapeHtml(s.supportEmail)}">${escapeHtml(s.supportEmail)}</a></li>
+            <li><strong>Phone / WhatsApp:</strong> <a href="tel:${escapeHtml(telHref)}">${escapeHtml(s.supportPhone)}</a></li>
+            <li><strong>Registered &amp; Return Desk Address:</strong> ${escapeHtml(s.businessAddress)}</li>
+            <li><strong>Working Hours:</strong> ${escapeHtml(hours)}</li>
+          </ul>
+        </div>
+        <h3>For Faster Resolution</h3>
         <ul>
-          <li><strong>Business / Trade Name:</strong> ${escapeHtml(s.storeName)}</li>
-          <li><strong>Website:</strong> https://${escapeHtml(s.domain)}</li>
-          <li><strong>Support Email:</strong> ${escapeHtml(s.supportEmail)}</li>
-          <li><strong>Phone / WhatsApp:</strong> ${escapeHtml(s.supportPhone)}</li>
-          <li><strong>Registered / Dispatch Address:</strong> ${escapeHtml(s.businessAddress)}</li>
-          <li><strong>Working Hours:</strong> ${escapeHtml(s.businessHours || DATA.defaultSettings.businessHours)}</li>
+          <li>Mention your <strong>Order ID</strong> (e.g. <code>#OZ-XXXXXX</code>) and registered mobile number.</li>
+          <li>For damaged, defective, or wrong items, attach clear product photos or an unboxing clip so our team can approve replacement/refund quickly.</li>
         </ul>
       `,
       privacy: `
+        ${metaBanner}
         <h3>Privacy Policy</h3>
-        <p>${escapeHtml(s.storeName)} (${escapeHtml(s.domain)}) respects your privacy and protects personal data in compliance with India's Digital Personal Data Protection standards.</p>
+        <p>${escapeHtml(s.storeName)} (${escapeHtml(s.domain)}) respects your privacy and safeguards personal data in accordance with India's Digital Personal Data Protection (DPDP) Act and applicable IT Rules.</p>
         <h3>Information We Collect</h3>
         <ul>
-          <li><strong>Order &amp; Delivery Data:</strong> Name, phone number, shipping address, and pincode provided voluntarily for order fulfillment and customer support.</li>
-          <li><strong>Cookies &amp; Analytics:</strong> Essential browser storage and measurement tags (such as Meta Pixel when enabled) used to keep cart state and measure storefront performance.</li>
+          <li><strong>Order &amp; Delivery Information:</strong> Full name, mobile number, house/street address, city, state, and 6-digit pincode voluntarily provided at checkout.</li>
+          <li><strong>Payment Metadata:</strong> Payment method selected (e.g. PhonePe, Paytm, UPI QR) and optional UTR / transaction reference. We <strong>never</strong> collect or store your UPI PIN, bank login credentials, or card CVV.</li>
+          <li><strong>Browser Storage &amp; Analytics:</strong> Local browser storage (to keep your cart, wishlist, order history, and pincode) and storefront analytics tags (such as Meta Pixel when configured) to measure performance.</li>
         </ul>
-        <h3>Data Protection &amp; Opt-Out</h3>
-        <p>We never sell, rent, or trade customer phone numbers or personal information to third parties. Payment transactions happen directly via your chosen UPI application; we do not store bank passwords or UPI PINs.</p>
-        <p>For data access, correction, or deletion requests, contact <strong>${escapeHtml(s.supportEmail)}</strong>.</p>
+        <h3>How We Use &amp; Protect Your Data</h3>
+        <ul>
+          <li>To confirm orders, dispatch parcels, send delivery updates, and process returns or refunds.</li>
+          <li>Order and shipping details are shared strictly with logistics/courier partners and payment verification tools solely for order fulfillment.</li>
+          <li>We <strong>never sell, rent, or trade</strong> customer phone numbers or personal details to third-party marketers.</li>
+        </ul>
+        <h3>Data Access, Correction &amp; Deletion</h3>
+        <p>You may request access, correction, or deletion of your personal order records by emailing <a href="mailto:${escapeHtml(s.supportEmail)}">${escapeHtml(s.supportEmail)}</a>.</p>
       `,
       refund: `
-        <h3>${escapeHtml(s.returnDays)} Easy Return, Replacement &amp; Refund Policy</h3>
-        <p>If you receive a damaged, defective, or incorrect size/item, you can request a return, size exchange, or refund within <strong>${escapeHtml(s.returnDays)}</strong> of delivery.</p>
+        ${metaBanner}
+        <h3>${escapeHtml(returnDays)} Easy Return, Replacement &amp; Refund Policy</h3>
+        <p>If you receive a damaged, defective, incorrect item, or size mismatch, you may request a return, size exchange, or full refund within <strong>${escapeHtml(returnDays)}</strong> of delivery.</p>
+        <h3>Eligibility &amp; Conditions</h3>
         <ul>
-          <li><strong>Eligibility:</strong> Items must be unused, unwashed, with original tags and packaging intact.</li>
-          <li><strong>Return Process:</strong> Email your Order ID and issue photo to <strong>${escapeHtml(s.supportEmail)}</strong> or message <strong>${escapeHtml(s.supportPhone)}</strong>.</li>
-          <li><strong>Refund Timeline:</strong> Approved refunds are credited to your original UPI / bank account within 5–7 business days after pickup &amp; quality inspection.</li>
+          <li><strong>Item Condition:</strong> Products must be unused, unwashed, unworn, and returned with original tags, labels, and packaging intact.</li>
+          <li><strong>Hygiene &amp; Skincare Items:</strong> Opened or used skincare, face wash, and personal-care products are non-returnable unless delivered damaged, expired, or incorrect.</li>
+          <li><strong>Buy 2 Get 1 Free Orders:</strong> If part of a promotional bundle is returned, the refund is calculated proportionately against the net paid amount, or a size/item replacement is provided.</li>
+        </ul>
+        <h3>How to Raise a Request</h3>
+        <ul>
+          <li>Email <a href="mailto:${escapeHtml(s.supportEmail)}">${escapeHtml(s.supportEmail)}</a> or contact <a href="tel:${escapeHtml(telHref)}">${escapeHtml(s.supportPhone)}</a> within ${escapeHtml(returnDays)} of delivery with your Order ID and issue photos (an unboxing video helps expedite damaged/missing item claims).</li>
+          <li><strong>Pickup &amp; Refund Timeline:</strong> Reverse pickup is arranged within 2–4 business days at serviceable pincodes. Approved refunds are credited to your original UPI / bank account within <strong>5–7 business days</strong> after quality inspection.</li>
           <li><strong>Return Desk Address:</strong> ${escapeHtml(s.businessAddress)}</li>
         </ul>
       `,
       shipping: `
+        ${metaBanner}
         <h3>Shipping &amp; Delivery Policy</h3>
         <ul>
-          <li><strong>Order Processing:</strong> Confirmed orders are packed and dispatched within 24–48 business hours (excluding Sundays &amp; public holidays).</li>
-          <li><strong>Estimated Delivery:</strong> Standard delivery takes ${escapeHtml(s.shippingWindow)} across serviceable pincodes in India. Express / Next-Day options, where shown at checkout, carry a transparent fee.</li>
-          <li><strong>Shipping Charges:</strong> Free standard shipping on eligible orders; any applicable delivery fee is clearly displayed before payment.</li>
-          <li><strong>Support:</strong> For dispatch tracking help, write to <strong>${escapeHtml(s.supportEmail)}</strong>.</li>
+          <li><strong>Order Processing:</strong> Confirmed orders are quality-checked, packed, and dispatched within <strong>24–48 business hours</strong> (Monday–Saturday, excluding public holidays).</li>
+          <li><strong>Standard Delivery (FREE):</strong> Delivered within <strong>${escapeHtml(shippingWindow)}</strong> across serviceable Indian pincodes at zero shipping cost.</li>
+          <li><strong>Next-Day / Express Delivery (₹49):</strong> Available as an optional checkout selection for eligible orders and pincodes for faster next-day arrival.</li>
+          <li><strong>Address &amp; Pincode Accuracy:</strong> Please verify your 6-digit pincode, complete street/landmark details, and active mobile number before placing your order to avoid courier delays.</li>
+          <li><strong>Damaged Parcels:</strong> If outer packaging appears visibly tampered or torn upon arrival, please record a quick photo/video and contact <a href="mailto:${escapeHtml(s.supportEmail)}">${escapeHtml(s.supportEmail)}</a> immediately.</li>
+        </ul>
+      `,
+      cancellation: `
+        ${metaBanner}
+        <h3>Order Cancellation Policy</h3>
+        <ul>
+          <li><strong>Before Dispatch:</strong> You can cancel your order free of charge any time before it is handed over to our courier partner by contacting <a href="mailto:${escapeHtml(s.supportEmail)}">${escapeHtml(s.supportEmail)}</a> or <a href="tel:${escapeHtml(telHref)}">${escapeHtml(s.supportPhone)}</a> with your Order ID.</li>
+          <li><strong>After Dispatch:</strong> Once shipped, orders cannot be cancelled mid-transit. You may still request an eligible return or replacement after delivery under our Return &amp; Refund Policy.</li>
+          <li><strong>Refund for Cancelled Orders:</strong> For prepaid UPI orders cancelled prior to dispatch, a 100% refund is initiated to your original UPI / bank account and settles within <strong>3–5 business days</strong>.</li>
+          <li><strong>Merchant Cancellations:</strong> In rare situations such as stock-out, unserviceable pincode, or technical pricing error, we reserve the right to cancel the order and issue a full automatic refund.</li>
         </ul>
       `,
       terms: `
+        ${metaBanner}
         <h3>Terms of Service</h3>
-        <p>This website (<strong>https://${escapeHtml(s.domain)}</strong>) is owned and operated independently by <strong>${escapeHtml(s.storeName)}</strong>. We are an independent online retailer and are not affiliated with any external marketplace.</p>
+        <p>This website (<strong>https://${escapeHtml(s.domain)}</strong>) is owned and operated independently by <strong>${escapeHtml(s.storeName)}</strong>. By browsing or placing an order, you agree to the terms below.</p>
         <ul>
-          <li>All listed product prices are in Indian Rupees (INR) inclusive of applicable taxes.</li>
-          <li>Product colors may vary slightly due to photographic lighting and screen calibration.</li>
-          <li>Orders may be cancelled prior to dispatch by contacting support at <strong>${escapeHtml(s.supportEmail)}</strong>.</li>
-          <li>Any disputes are subject to local jurisdiction at ${escapeHtml(s.businessAddress)}.</li>
+          <li><strong>Pricing &amp; Taxes:</strong> All prices are displayed in Indian Rupees (INR) inclusive of applicable taxes. Any optional delivery fee (such as Next-Day Delivery ₹49) is shown clearly prior to payment.</li>
+          <li><strong>Promotions &amp; BOGO Offers:</strong> Promotional offers including <strong>Buy 2 Get 1 Free</strong> apply automatically in the cart summary based on item eligibility and stock availability.</li>
+          <li><strong>Product Display:</strong> Actual colors and textures may vary slightly due to studio lighting and device screen calibration.</li>
+          <li><strong>Order Verification:</strong> ${escapeHtml(s.storeName)} reserves the right to verify payment references (UTR) and delivery details prior to dispatch to prevent fraudulent transactions.</li>
+          <li><strong>Governing Law:</strong> These terms are governed by the laws of India, and disputes are subject to jurisdiction at ${escapeHtml(s.businessAddress)}.</li>
         </ul>
+      `,
+      payment: `
+        ${metaBanner}
+        <h3>Payment &amp; Security Policy</h3>
+        <p>We ensure a transparent, encrypted, and hassle-free checkout experience for every shopper.</p>
+        <ul>
+          <li><strong>Accepted Payment Modes:</strong> ${paymentSummary}.</li>
+          <li><strong>Other Payment Options:</strong> Credit/Debit Card and Pay on Delivery availability is displayed transparently at checkout (currently ${hasCod ? 'Pay on Delivery is enabled for eligible orders' : 'only prepaid UPI options are active for faster verified dispatch'}).</li>
+          <li><strong>Zero Credential Storage:</strong> Payments happen directly within your chosen UPI app or QR scanner. ${escapeHtml(s.storeName)} never asks for or stores UPI PINs, OTPs, or banking passwords.</li>
+          <li><strong>Pending / Debited Failed Transactions:</strong> If money is debited during an interrupted UPI attempt without order confirmation, your bank typically auto-reverses it within 24–72 hours. Share your 12-digit UTR with <a href="mailto:${escapeHtml(s.supportEmail)}">${escapeHtml(s.supportEmail)}</a> for prompt verification.</li>
+        </ul>
+      `,
+      faq: `
+        ${metaBanner}
+        <h3>Frequently Asked Questions</h3>
+        <div class="policy-faq-item">
+          <h4>1. How does the Buy 2 Get 1 Free offer work?</h4>
+          <p>Simply add any 3 products to your cart. In the Cart Summary, the lowest-priced item among every 3 items is automatically discounted to FREE.</p>
+        </div>
+        <div class="policy-faq-item">
+          <h4>2. What are the delivery charges and delivery timeline?</h4>
+          <p>Standard Delivery is <strong>FREE</strong> and takes ${escapeHtml(shippingWindow)}. Optional Next-Day Delivery (₹49) is available at checkout where supported.</p>
+        </div>
+        <div class="policy-faq-item">
+          <h4>3. Which payment methods can I use?</h4>
+          <p>You can pay securely via ${escapeHtml(upiSummaryText)}${hasCod ? ' or Cash on Delivery (where available)' : ''}. All charges are clearly shown before you tap Pay Now.</p>
+        </div>
+        <div class="policy-faq-item">
+          <h4>4. How do I cancel or return an order?</h4>
+          <p>To cancel before dispatch, email <a href="mailto:${escapeHtml(s.supportEmail)}">${escapeHtml(s.supportEmail)}</a> or call <a href="tel:${escapeHtml(telHref)}">${escapeHtml(s.supportPhone)}</a> with your Order ID. After delivery, returns/size exchanges are accepted within ${escapeHtml(returnDays)}.</p>
+        </div>
+        <div class="policy-faq-item">
+          <h4>5. When will I receive my refund?</h4>
+          <p>Pre-dispatch cancellations are refunded in 3–5 business days. Returned items are refunded to your original UPI / bank account within 5–7 business days after quality check.</p>
+        </div>
       `
     };
 
+    renderPolicyNavPills(type);
     $('policyBody').innerHTML = contentMap[type] || contentMap.about;
+    $('policyBody').scrollTop = 0;
     $('policyOverlay').classList.remove('hidden');
     syncOverlayScrollLock();
 
     if (updateHash && !isSyncingHash) {
+      policyOpenedFromStore = true;
       location.hash = `#policy=${type}`;
+    } else if (!updateHash) {
+      policyOpenedFromStore = false;
     }
   }
 
@@ -2354,10 +2567,18 @@
     $('policyOverlay').classList.add('hidden');
     syncOverlayScrollLock();
     if (userInitiated) {
-      if (window.location.hash.startsWith('#policy=')) {
-        history.back();
+      const h = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+      const isPolicyHash = h.startsWith('policy=') || Boolean(POLICY_ALIAS_MAP[h]);
+      if (isPolicyHash) {
+        if (policyOpenedFromStore) {
+          policyOpenedFromStore = false;
+          history.back();
+        } else {
+          history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
       }
     }
+    policyOpenedFromStore = false;
   }
 
   // ================= ADMIN DASHBOARD (PRODUCT UPLOAD, EDIT, DELETE, ORDERS, FB ADS) =================
@@ -2457,7 +2678,7 @@
   function closeAdminDashboard() {
     $('adminOverlay').classList.add('hidden');
     if (isAdminRoutePath() || window.location.hash === '#admin') {
-      history.replaceState(null, '', '/');
+      history.replaceState(null, '', HOME_OFFER_PATH);
     }
     syncOverlayScrollLock();
     renderHomeProducts();
@@ -2511,9 +2732,9 @@
         detail: s.businessAddress || 'Enter complete street, city & pincode'
       },
       {
-        label: 'Crawlable Storefront Footer Policy Links (6/6)',
+        label: 'Crawlable Storefront Footer Policy Links (9/9)',
         ok: true,
-        detail: 'About, Contact, Privacy, Return & Refund, Shipping & Terms linked via crawlable URLs + static business info'
+        detail: 'About, Contact, Privacy, Return & Refund, Shipping, Cancellation, Terms, Payment & FAQs linked in footer + static business info'
       },
       {
         label: 'No 3rd-Party Brand Trademarks in Product Titles',
@@ -2647,7 +2868,7 @@
   function startNewProductForm() {
     editingProductId = 'NEW';
     editingAutoId = generateUniqueProductId();
-    editingProductImages = ['assets/prod-dress.jpg'];
+    editingProductImages = ['/assets/prod-dress.jpg'];
   }
 
   function startEditProductForm(pid) {
@@ -2694,7 +2915,7 @@
       const p = isNew ? {
         id: editingAutoId || generateUniqueProductId(),
         title: '',
-        image: editingProductImages[0] || 'assets/prod-dress.jpg',
+        image: editingProductImages[0] || '/assets/prod-dress.jpg',
         images: editingProductImages,
         primaryCat: 'for-you',
         subCat: 'kurtis-kurtas',
@@ -3433,32 +3654,32 @@
           <div class="admin-span-2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;padding-top:4px;">
             <label class="pay-option" style="margin:0;padding:10px;justify-content:flex-start;gap:8px;">
               <input type="checkbox" id="payEnGpay" ${p.enableGpay !== false ? 'checked' : ''} />
-              <img src="assets/icon-gpay.svg" style="width:22px;height:22px;" alt="" />
+              <img src="/assets/icon-gpay.svg" style="width:22px;height:22px;" alt="" />
               <span style="font-size:12.5px;font-weight:700;">Google Pay</span>
             </label>
             <label class="pay-option" style="margin:0;padding:10px;justify-content:flex-start;gap:8px;">
               <input type="checkbox" id="payEnPhonePe" ${p.enablePhonePe !== false ? 'checked' : ''} />
-              <img src="assets/icon-phonepe.svg" style="width:22px;height:22px;" alt="" />
+              <img src="/assets/icon-phonepe.svg" style="width:22px;height:22px;" alt="" />
               <span style="font-size:12.5px;font-weight:700;">PhonePe</span>
             </label>
             <label class="pay-option" style="margin:0;padding:10px;justify-content:flex-start;gap:8px;">
               <input type="checkbox" id="payEnPaytm" ${p.enablePaytm !== false ? 'checked' : ''} />
-              <img src="assets/icon-paytm.svg" style="width:22px;height:22px;" alt="" />
+              <img src="/assets/icon-paytm.svg" style="width:22px;height:22px;" alt="" />
               <span style="font-size:12.5px;font-weight:700;">Paytm</span>
             </label>
             <label class="pay-option" style="margin:0;padding:10px;justify-content:flex-start;gap:8px;">
               <input type="checkbox" id="payEnBhim" ${p.enableBhim !== false ? 'checked' : ''} />
-              <img src="assets/icon-bhim.svg" style="width:22px;height:22px;" alt="" />
+              <img src="/assets/icon-bhim.svg" style="width:22px;height:22px;" alt="" />
               <span style="font-size:12.5px;font-weight:700;">BHIM UPI</span>
             </label>
             <label class="pay-option" style="margin:0;padding:10px;justify-content:flex-start;gap:8px;">
               <input type="checkbox" id="payEnWhatsapp" ${p.enableWhatsapp !== false ? 'checked' : ''} />
-              <img src="assets/icon-whatsapp.svg" style="width:22px;height:22px;" alt="" />
+              <img src="/assets/icon-whatsapp.svg" style="width:22px;height:22px;" alt="" />
               <span style="font-size:12.5px;font-weight:700;">WhatsApp Pay</span>
             </label>
             <label class="pay-option" style="margin:0;padding:10px;justify-content:flex-start;gap:8px;">
               <input type="checkbox" id="payEnScanQr" ${p.enableScanQr !== false ? 'checked' : ''} />
-              <img src="assets/pay-scan.png" style="width:22px;height:22px;border-radius:4px;" alt="" />
+              <img src="/assets/pay-scan.png" style="width:22px;height:22px;border-radius:4px;" alt="" />
               <span style="font-size:12.5px;font-weight:700;">Scan QR Code</span>
             </label>
             <label class="pay-option" style="margin:0;padding:10px;justify-content:flex-start;gap:8px;">
@@ -3619,11 +3840,15 @@
       <div class="admin-card">
         <div class="admin-card-title"><span>Direct Policy URLs (For Ad Account / Business Verification)</span></div>
         <div style="font-size:11.5px;color:var(--ink-secondary);line-height:1.65;word-break:break-all;">
-          <div><strong>Privacy:</strong> https://${escapeHtml(s.domain)}/#privacy</div>
-          <div><strong>Terms:</strong> https://${escapeHtml(s.domain)}/#terms</div>
-          <div><strong>Refund:</strong> https://${escapeHtml(s.domain)}/#refund</div>
-          <div><strong>Shipping:</strong> https://${escapeHtml(s.domain)}/#shipping</div>
+          <div><strong>About:</strong> https://${escapeHtml(s.domain)}/#about</div>
           <div><strong>Contact:</strong> https://${escapeHtml(s.domain)}/#contact</div>
+          <div><strong>Privacy:</strong> https://${escapeHtml(s.domain)}/#privacy</div>
+          <div><strong>Return &amp; Refund:</strong> https://${escapeHtml(s.domain)}/#refund</div>
+          <div><strong>Shipping:</strong> https://${escapeHtml(s.domain)}/#shipping</div>
+          <div><strong>Cancellation:</strong> https://${escapeHtml(s.domain)}/#cancellation</div>
+          <div><strong>Terms:</strong> https://${escapeHtml(s.domain)}/#terms</div>
+          <div><strong>Payment &amp; UPI:</strong> https://${escapeHtml(s.domain)}/#payment</div>
+          <div><strong>FAQs &amp; Help:</strong> https://${escapeHtml(s.domain)}/#faq</div>
         </div>
       </div>
 
@@ -3645,8 +3870,8 @@
       state.settings = {
         ...state.settings,
         metaPixelId: $('setPixelId').value.trim(),
-        storeName: $('setStoreName').value.trim() || 'mesho-dhamaka',
-        domain: $('setDomain').value.trim() || 'mesho-dhamaka.shop',
+        storeName: $('setStoreName').value.trim() || DATA.defaultSettings.storeName,
+        domain: $('setDomain').value.trim() || getLiveCustomDomain() || DATA.defaultSettings.domain,
         supportEmail: $('setEmail').value.trim(),
         supportPhone: $('setPhone').value.trim(),
         returnDays: $('setReturnDays').value.trim() || '7 Days',
@@ -3666,7 +3891,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'mesho-dhamaka-backup.json';
+      a.download = `${(state.settings.domain || 'offerzonee.shop').replace(/[^a-z0-9.-]/gi, '-')}-backup.json`;
       a.click();
       URL.revokeObjectURL(url);
       showToast('Backup downloaded!');
@@ -3744,7 +3969,7 @@
   function openReferSheet() {
     openSheet('Refer and Earn ₹100', `
       <div style="text-align:center;padding:8px 0;">
-        <img src="assets/gift-icon.png" alt="" style="width:48px;height:48px;margin-bottom:8px;" />
+        <img src="/assets/gift-icon.png" alt="" style="width:48px;height:48px;margin-bottom:8px;" />
         <h4 style="font-size:16px;font-weight:800;">Invite Friends &amp; Earn Rewards</h4>
         <p style="font-size:12.5px;color:var(--ink-secondary);margin:6px 0 14px;">
           Share your referral code with friends. You earn <strong>₹100 cashback</strong> on their first order!
@@ -3797,15 +4022,15 @@
       </p>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
         <button class="cat-detail-tile" data-camq="Georgette">
-          <img src="assets/prod-dress.jpg" alt="Dress" />
+          <img src="/assets/prod-dress.jpg" alt="Dress" />
           <span>Blue Dress</span>
         </button>
         <button class="cat-detail-tile" data-camq="Face Wash">
-          <img src="assets/prod-facewash.png" alt="Face Wash" />
+          <img src="/assets/prod-facewash.png" alt="Face Wash" />
           <span>Face Wash</span>
         </button>
         <button class="cat-detail-tile" data-camq="Kurti">
-          <img src="assets/prod-kurti-dup.jpg" alt="Kurti" />
+          <img src="/assets/prod-kurti-dup.jpg" alt="Kurti" />
           <span>Kurti Set</span>
         </button>
       </div>
@@ -3825,7 +4050,7 @@
   function openProfileSheet() {
     openSheet('My Account', `
       <div style="display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--border-light);">
-        <img src="assets/avatar.png" alt="Avatar" style="width:48px;height:48px;border-radius:50%;border:1.5px solid #D7ECFA;" />
+        <img src="/assets/avatar.png" alt="Avatar" style="width:48px;height:48px;border-radius:50%;border:1.5px solid #D7ECFA;" />
         <div>
           <div style="font-size:15px;font-weight:700;">${escapeHtml(state.settings.storeName)} Shopper</div>
           <div style="font-size:12px;color:var(--ink-muted);">${escapeHtml(state.location.city)} - ${escapeHtml(state.location.pin)}</div>
@@ -4267,11 +4492,11 @@
       });
     });
 
-    // Store Footer options: never open policy overlays; always show homepage products
-    document.querySelectorAll('[data-policy], #storeLegalFooter .trust-badge-item').forEach((el) => {
+    // Store Footer Policy Links & Trust Badges
+    document.querySelectorAll('[data-policy]').forEach((el) => {
       el.addEventListener('click', (e) => {
         e.preventDefault();
-        showHomepageProducts();
+        openPolicyPage(el.dataset.policy || 'about', true);
       });
     });
     $('policyBackBtn').addEventListener('click', () => closePolicyOverlay(true));
@@ -4431,6 +4656,12 @@
         const cartBody = $('cartBody');
         return cartBody ? cartBody.scrollTop : 0;
       }
+      // Check Policy overlay
+      const policyOverlay = $('policyOverlay');
+      if (policyOverlay && !policyOverlay.classList.contains('hidden')) {
+        const policyBody = $('policyBody');
+        return policyBody ? policyBody.scrollTop : 0;
+      }
       // Default storefront scroll
       return window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
     }
@@ -4589,12 +4820,11 @@
         renderHomeProducts();
       } else if (
         h.startsWith('policy=') ||
-        ['privacy', 'terms', 'refund', 'shipping', 'contact', 'about'].includes(h)
+        Boolean(POLICY_ALIAS_MAP[h.toLowerCase()])
       ) {
-        closeOverlaysExcept(null);
-        if (state.activeTab !== 'home') switchTab('home', false);
-        renderHomeProducts();
-        scrollToHomeProducts();
+        const rawType = h.startsWith('policy=') ? (h.split('=')[1] || 'about') : h;
+        closeOverlaysExcept('policy');
+        openPolicyPage(rawType, false);
       } else if (h.startsWith('sheet=')) {
         const s = h.split('=')[1];
         if (s === 'voice') {
