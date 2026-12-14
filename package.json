@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "node scripts/build-cf.mjs",
     "build:cf": "node scripts/build-cf.mjs"
   },
   "dependencies": {

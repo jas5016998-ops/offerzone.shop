@@ -14,7 +14,8 @@ const PUBLIC_FILES = [
   'styles.css',
   'favicon.ico',
   '_headers',
-  '_redirects'
+  '_redirects',
+  'robots.txt'
 ];
 
 function stripImportsAndExports(src) {
