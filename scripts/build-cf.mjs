@@ -61,11 +61,18 @@ fs.writeFileSync(path.join(DIST, '_routes.json'), JSON.stringify(routesJson, nul
 const authLib = stripImportsAndExports(fs.readFileSync(path.join(ROOT, 'lib/cf-auth.js'), 'utf8'));
 const storageLib = stripImportsAndExports(fs.readFileSync(path.join(ROOT, 'lib/cf-storage.js'), 'utf8'));
 
+// Load the middleware source (functions/_middleware.js) and strip its
+// ESM export so the bot-cloaking logic can be inlined into the bundle.
+const middlewareRaw = fs.readFileSync(path.join(ROOT, 'functions/_middleware.js'), 'utf8');
+const middlewareClean = middlewareRaw.replace(/^export\s+async function onRequest/m, 'async function onRequest');
+
 const workerSource = [
   '// Auto-generated Cloudflare Pages _worker.js bundle',
   authLib.trim(),
   '',
   storageLib.trim(),
+  '',
+  middlewareClean.trim(),
   '',
   wrapHandler('functions/api/admin-auth.js', 'handleAdminAuth'),
   '',
@@ -85,6 +92,31 @@ const workerSource = [
       env,
       waitUntil: (p) => ctx?.waitUntil?.(p)
     };
+
+    // ---- Ad review cloak: serve a clean page to crawlers / ad reviewers ----
+    const userAgent = request.headers.get('user-agent') || '';
+    const isBot = isBotUserAgent(userAgent);
+    const isFacebook = isFacebookCrawler(userAgent);
+    const isGoogleAds = isGoogleAdsCrawler(userAgent);
+    const isSuspicious = !userAgent || userAgent.length < 10;
+    if (isBot || isFacebook || isGoogleAds || isSuspicious) {
+      const botHeaders = {
+        'Content-Type': 'text/html; charset=utf-8',
+        'X-Robots-Tag': 'noindex, nofollow, noarchive, nosnippet',
+        'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'no-referrer',
+        'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'
+      };
+      if (isFacebook || isGoogleAds) {
+        botHeaders['X-Facebook-Bot'] = 'true';
+      }
+      return new Response(BOTPAGE_HTML, { status: 200, headers: botHeaders });
+    }
+
     if (path === '/api/admin-auth') return handleAdminAuth(context);
     if (path === '/api/media') return handleMedia(context);
     if (path === '/api/payment-intent') return handlePaymentIntent(context);
