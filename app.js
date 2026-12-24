@@ -12,6 +12,118 @@
     return /^\/admin\/?$/i.test(window.location.pathname || '');
   }
 
+  const CHECKOUT_STEP_PATHS = {
+    1: '/cart',
+    2: '/checkout/address',
+    3: '/checkout/payment',
+    4: '/checkout/confirmed'
+  };
+  const CHECKOUT_PATH_TO_STEP = {
+    '/cart': 1,
+    '/checkout': 2,
+    '/checkout/address': 2,
+    '/checkout/payment': 3,
+    '/checkout/confirmed': 4
+  };
+  const TAB_ROUTE_MAP = {
+    '/categories': 'categories',
+    '/mall': 'mall',
+    '/videos': 'videos',
+    '/orders': 'orders'
+  };
+  let pendingRouteProductId = '';
+
+  function normalizePathname(pathname) {
+    const raw = String(pathname || '/');
+    return raw.length > 1 ? raw.replace(/\/+$/, '') : raw;
+  }
+
+  function isOfferLandingPath(pathname) {
+    return /^\/[^/]+\/OFFER\/[^/]+(?:\/index\.php)?\/?$/i.test(String(pathname || ''));
+  }
+
+  const initialHomeBasePath = isOfferLandingPath(window.location.pathname) ? window.location.pathname : '/';
+
+  function getHomePath() {
+    return initialHomeBasePath;
+  }
+
+  function getCheckoutStepPath(step) {
+    return CHECKOUT_STEP_PATHS[step] || '/cart';
+  }
+
+  function slugifyProductTitle(title) {
+    const slug = String(title || '')
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 64)
+      .replace(/-+$/g, '');
+    return slug || 'product';
+  }
+
+  function buildProductPath(productOrId) {
+    const isObj = productOrId && typeof productOrId === 'object';
+    const rawId = isObj ? productOrId.id : productOrId;
+    const prod = isObj ? productOrId : getProduct(rawId);
+    const slug = slugifyProductTitle(prod ? prod.title : '');
+    return `/${slug}/p/${encodeURIComponent(String(rawId || '').toLowerCase())}`;
+  }
+
+  function extractProductIdFromPath(pathname) {
+    const p = normalizePathname(pathname);
+    let m = p.match(/^(?:\/[^/]+)?\/p\/([^/]+)$/i);
+    if (!m) m = p.match(/^\/product\/([^/]+)$/i);
+    if (!m) return '';
+    try {
+      return decodeURIComponent(m[1]);
+    } catch (_) {
+      return m[1];
+    }
+  }
+
+  function isProductRoutePath(pathname) {
+    return Boolean(extractProductIdFromPath(pathname));
+  }
+
+  function isCheckoutRoutePath(pathname) {
+    return Boolean(CHECKOUT_PATH_TO_STEP[normalizePathname(pathname).toLowerCase()]);
+  }
+
+  function extractPolicySlugFromPath(pathname) {
+    const p = normalizePathname(pathname);
+    const m = p.match(/^\/(?:policy\/)?([a-z0-9-]+)$/i);
+    if (!m) return '';
+    const key = m[1].toLowerCase();
+    return POLICY_ALIAS_MAP[key] ? key : '';
+  }
+
+  function isPolicyRoutePath(pathname) {
+    return Boolean(extractPolicySlugFromPath(pathname));
+  }
+
+  function pushAppRoute(targetPath, replace = false) {
+    if (isSyncingHash) return;
+    const current = window.location.pathname + window.location.search + window.location.hash;
+    if (current === targetPath) return;
+    if (replace) {
+      history.replaceState(history.state, '', targetPath);
+    } else {
+      history.pushState({ appRoute: true }, '', targetPath);
+    }
+  }
+
+  function leaveOverlayRoute() {
+    if (history.state && history.state.appRoute) {
+      history.back();
+    } else {
+      history.replaceState(null, '', getHomePath());
+      handleHashRoute();
+    }
+  }
+
   function getAdminToken() {
     try {
       return sessionStorage.getItem(ADMIN_TOKEN_KEY) || '';
@@ -110,7 +222,10 @@
   }
 
   function normalizeAssetUrl(u) {
-    return typeof u === 'string' && u.startsWith('/assets/') ? `/${u}` : u;
+    if (typeof u !== 'string') return u;
+    if (u.startsWith('//assets/')) return u.slice(1);
+    if (u.startsWith('assets/')) return `/${u}`;
+    return u;
   }
 
   function normalizeProductsMedia(products) {
@@ -508,6 +623,15 @@
         if (!isEditingProduct || !isBackground) {
           refreshAllVisibleViews();
         }
+        if (pendingRouteProductId && getProduct(pendingRouteProductId)) {
+          const resolvedPid = pendingRouteProductId;
+          pendingRouteProductId = '';
+          if (isProductRoutePath(window.location.pathname) || window.location.hash.startsWith('#pdp=')) {
+            handleHashRoute();
+          } else {
+            openPdp(resolvedPid, false);
+          }
+        }
       }
     } catch (_) {
       // Fallback gracefully when running offline / pure static preview
@@ -544,7 +668,11 @@
   }
 
   function getProduct(id) {
-    return state.products.find((p) => p.id === id);
+    if (!id) return undefined;
+    const exact = state.products.find((p) => p.id === id);
+    if (exact) return exact;
+    const target = String(id).toLowerCase();
+    return state.products.find((p) => String(p.id || '').toLowerCase() === target);
   }
 
   const KIDS_AGE_SIZES = ['1-2 Y', '2-3 Y', '3-4 Y', '4-5 Y', '5-6 Y', '6-7 Y', '7-8 Y', '8-9 Y', '9-10 Y', '10-12 Y'];
@@ -963,14 +1091,7 @@
     window.scrollTo({ top: 0, behavior: 'instant' });
 
     if (updateHash && !isSyncingHash) {
-      const targetHash = tab === 'home' ? '' : `#tab=${tab}`;
-      if (window.location.hash !== targetHash) {
-        if (targetHash === '') {
-          history.pushState(null, '', window.location.pathname + window.location.search);
-        } else {
-          location.hash = targetHash;
-        }
-      }
+      pushAppRoute(tab === 'home' ? getHomePath() : `/${tab}`);
     }
   }
 
@@ -1125,7 +1246,7 @@
     syncOverlayScrollLock();
 
     if (updateHash && !isSyncingHash) {
-      location.hash = `#pdp=${encodeURIComponent(pid)}`;
+      pushAppRoute(buildProductPath(p));
     }
 
     trackFbEvent('ViewContent', {
@@ -1146,8 +1267,8 @@
     $('pdpOverlay').classList.add('hidden');
     syncOverlayScrollLock();
     if (userInitiated) {
-      if (window.location.hash.startsWith('#pdp=')) {
-        history.back();
+      if (isProductRoutePath(window.location.pathname) || window.location.hash.startsWith('#pdp=')) {
+        leaveOverlayRoute();
       }
     }
   }
@@ -1675,7 +1796,7 @@
     syncOverlayScrollLock();
 
     if (updateHash && !isSyncingHash) {
-      location.hash = `#cart=${startStep}`;
+      pushAppRoute(getCheckoutStepPath(startStep));
     }
   }
 
@@ -1683,7 +1804,7 @@
     checkoutStep = step;
     renderCartOverlay();
     if (updateHash && !isSyncingHash) {
-      location.hash = `#cart=${step}`;
+      pushAppRoute(getCheckoutStepPath(step));
     }
   }
 
@@ -1692,8 +1813,10 @@
     $('cartOverlay').classList.add('hidden');
     syncOverlayScrollLock();
     if (userInitiated) {
-      if (window.location.hash.startsWith('#cart=')) {
-        history.back();
+      if (checkoutStep === 4) {
+        history.replaceState(null, '', getHomePath());
+      } else if (isCheckoutRoutePath(window.location.pathname) || window.location.hash.startsWith('#cart=')) {
+        leaveOverlayRoute();
       }
     }
   }
@@ -2252,6 +2375,7 @@
     trackFbEvent('Purchase', { value: totals.offerTotal, currency: 'INR' });
     checkoutStep = 4;
     renderCartOverlay();
+    pushAppRoute(getCheckoutStepPath(4), true);
   }
 
   // ================= WISHLIST OVERLAY =================
@@ -2260,7 +2384,7 @@
     $('wishlistOverlay').classList.remove('hidden');
     syncOverlayScrollLock();
     if (updateHash && !isSyncingHash) {
-      location.hash = '#wishlist';
+      pushAppRoute('/wishlist');
     }
   }
 
@@ -2268,8 +2392,8 @@
     $('wishlistOverlay').classList.add('hidden');
     syncOverlayScrollLock();
     if (userInitiated) {
-      if (window.location.hash === '#wishlist') {
-        history.back();
+      if (normalizePathname(window.location.pathname).toLowerCase() === '/wishlist' || window.location.hash === '#wishlist') {
+        leaveOverlayRoute();
       }
     }
   }
@@ -2355,7 +2479,7 @@
         if (!nextType || nextType === activeType) return;
         openPolicyPage(nextType, false);
         if (!isSyncingHash) {
-          history.replaceState(null, '', `#policy=${nextType}`);
+          history.replaceState(history.state, '', `/${nextType}`);
         }
       });
     });
@@ -2557,7 +2681,7 @@
 
     if (updateHash && !isSyncingHash) {
       policyOpenedFromStore = true;
-      location.hash = `#policy=${type}`;
+      pushAppRoute(`/${type}`);
     } else if (!updateHash) {
       policyOpenedFromStore = false;
     }
@@ -2569,12 +2693,13 @@
     if (userInitiated) {
       const h = (window.location.hash || '').replace(/^#/, '').toLowerCase();
       const isPolicyHash = h.startsWith('policy=') || Boolean(POLICY_ALIAS_MAP[h]);
-      if (isPolicyHash) {
-        if (policyOpenedFromStore) {
+      if (isPolicyRoutePath(window.location.pathname) || isPolicyHash) {
+        if (policyOpenedFromStore && history.state && history.state.appRoute) {
           policyOpenedFromStore = false;
           history.back();
         } else {
-          history.replaceState(null, '', window.location.pathname + window.location.search);
+          policyOpenedFromStore = false;
+          leaveOverlayRoute();
         }
       }
     }
@@ -2678,7 +2803,7 @@
   function closeAdminDashboard() {
     $('adminOverlay').classList.add('hidden');
     if (isAdminRoutePath() || window.location.hash === '#admin') {
-      history.replaceState(null, '', HOME_OFFER_PATH);
+      history.replaceState(null, '', getHomePath());
     }
     syncOverlayScrollLock();
     renderHomeProducts();
@@ -3840,15 +3965,15 @@
       <div class="admin-card">
         <div class="admin-card-title"><span>Direct Policy URLs (For Ad Account / Business Verification)</span></div>
         <div style="font-size:11.5px;color:var(--ink-secondary);line-height:1.65;word-break:break-all;">
-          <div><strong>About:</strong> https://${escapeHtml(s.domain)}/#about</div>
-          <div><strong>Contact:</strong> https://${escapeHtml(s.domain)}/#contact</div>
-          <div><strong>Privacy:</strong> https://${escapeHtml(s.domain)}/#privacy</div>
-          <div><strong>Return &amp; Refund:</strong> https://${escapeHtml(s.domain)}/#refund</div>
-          <div><strong>Shipping:</strong> https://${escapeHtml(s.domain)}/#shipping</div>
-          <div><strong>Cancellation:</strong> https://${escapeHtml(s.domain)}/#cancellation</div>
-          <div><strong>Terms:</strong> https://${escapeHtml(s.domain)}/#terms</div>
-          <div><strong>Payment &amp; UPI:</strong> https://${escapeHtml(s.domain)}/#payment</div>
-          <div><strong>FAQs &amp; Help:</strong> https://${escapeHtml(s.domain)}/#faq</div>
+          <div><strong>About:</strong> https://${escapeHtml(s.domain)}/about</div>
+          <div><strong>Contact:</strong> https://${escapeHtml(s.domain)}/contact</div>
+          <div><strong>Privacy:</strong> https://${escapeHtml(s.domain)}/privacy</div>
+          <div><strong>Return &amp; Refund:</strong> https://${escapeHtml(s.domain)}/refund</div>
+          <div><strong>Shipping:</strong> https://${escapeHtml(s.domain)}/shipping</div>
+          <div><strong>Cancellation:</strong> https://${escapeHtml(s.domain)}/cancellation</div>
+          <div><strong>Terms:</strong> https://${escapeHtml(s.domain)}/terms</div>
+          <div><strong>Payment &amp; UPI:</strong> https://${escapeHtml(s.domain)}/payment</div>
+          <div><strong>FAQs &amp; Help:</strong> https://${escapeHtml(s.domain)}/faq</div>
         </div>
       </div>
 
@@ -3905,15 +4030,15 @@
     $('sheetBackdrop').classList.remove('hidden');
 
     if (sheetName && !isSyncingHash) {
-      location.hash = `#sheet=${sheetName}`;
+      pushAppRoute(`/search/${sheetName}`);
     }
   }
 
   function closeSheet(userInitiated = false) {
     $('sheetBackdrop').classList.add('hidden');
     if (userInitiated) {
-      if (window.location.hash.startsWith('#sheet=')) {
-        history.back();
+      if (/^\/search\/[^/]+\/?$/i.test(window.location.pathname || '') || window.location.hash.startsWith('#sheet=')) {
+        leaveOverlayRoute();
       }
     }
   }
@@ -4113,8 +4238,8 @@
         document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
           btn.classList.toggle('active', btn.dataset.tab === 'home');
         });
-        if (window.location.hash && !isSyncingHash) {
-          history.pushState(null, '', window.location.pathname + window.location.search);
+        if ((window.location.pathname !== getHomePath() || window.location.hash) && !isSyncingHash) {
+          pushAppRoute(getHomePath());
         }
       }
       renderHomeProducts();
@@ -4154,7 +4279,11 @@
 
     $('cartBackBtn').addEventListener('click', () => {
       if (checkoutStep > 1 && checkoutStep < 4) {
-        history.back();
+        if (history.state && history.state.appRoute) {
+          history.back();
+        } else {
+          setCheckoutStep(checkoutStep - 1, true);
+        }
       } else {
         closeCartOverlay(true);
       }
@@ -4774,8 +4903,11 @@
     if (isSyncingHash) return;
     isSyncingHash = true;
     try {
-      const raw = window.location.hash || '';
-      const h = raw.replace(/^#/, '');
+      const rawHash = window.location.hash || '';
+      const h = rawHash.replace(/^#/, '');
+      const lowerHash = h.toLowerCase();
+      const rawPath = normalizePathname(window.location.pathname);
+      const lowerPath = rawPath.toLowerCase();
 
       function closeOverlaysExcept(target) {
         if (target !== 'pdp') $('pdpOverlay').classList.add('hidden');
@@ -4790,55 +4922,162 @@
         syncOverlayScrollLock();
       }
 
-      if (isAdminRoutePath() || h === 'admin') {
-        if (h === 'admin' || !isAdminRoutePath()) {
+      if (isAdminRoutePath() || lowerHash === 'admin') {
+        if (lowerHash === 'admin' || !isAdminRoutePath()) {
           history.replaceState(null, '', '/admin');
         }
+        pendingRouteProductId = '';
         closeOverlaysExcept('admin');
         openAdminDashboard(adminTab || 'overview');
         return;
       }
 
-      if (!h || h === 'home') {
-        closeOverlaysExcept(null);
-        if (state.activeTab !== 'home') switchTab('home', false);
-      } else if (h.startsWith('tab=')) {
-        closeOverlaysExcept(null);
-        switchTab('home', false);
-        renderHomeProducts();
-      } else if (h.startsWith('pdp=')) {
-        const pid = decodeURIComponent(h.split('=')[1] || '');
-        closeOverlaysExcept('pdp');
-        openPdp(pid, false);
-      } else if (h.startsWith('cart=')) {
-        const step = parseInt(h.split('=')[1], 10) || 1;
-        closeOverlaysExcept('cart');
-        openCartOverlay(step, false);
-      } else if (h === 'wishlist') {
-        closeOverlaysExcept(null);
-        switchTab('home', false);
-        renderHomeProducts();
-      } else if (
-        h.startsWith('policy=') ||
-        Boolean(POLICY_ALIAS_MAP[h.toLowerCase()])
-      ) {
-        const rawType = h.startsWith('policy=') ? (h.split('=')[1] || 'about') : h;
-        closeOverlaysExcept('policy');
-        openPolicyPage(rawType, false);
-      } else if (h.startsWith('sheet=')) {
-        const s = h.split('=')[1];
-        if (s === 'voice') {
-          closeOverlaysExcept('sheet');
-          openVoiceSearchSheet();
-        } else if (s === 'camera') {
-          closeOverlaysExcept('sheet');
-          openCameraSearchSheet();
-        } else {
+      // 1. Legacy # hash URLs -> automatically upgrade to clean History API paths
+      if (h) {
+        if (h === 'home') {
+          history.replaceState(history.state, '', getHomePath());
+          pendingRouteProductId = '';
           closeOverlaysExcept(null);
-          switchTab('home', false);
-          renderHomeProducts();
+          if (state.activeTab !== 'home') switchTab('home', false);
+          return;
+        } else if (h.startsWith('tab=')) {
+          const tabName = (h.split('=')[1] || 'home').toLowerCase();
+          const cleanTabPath = TAB_ROUTE_MAP[`/${tabName}`] ? `/${tabName}` : getHomePath();
+          history.replaceState(history.state, '', cleanTabPath);
+          pendingRouteProductId = '';
+          closeOverlaysExcept(null);
+          switchTab(cleanTabPath === getHomePath() ? 'home' : tabName, false);
+          if (cleanTabPath === getHomePath()) renderHomeProducts();
+          return;
+        } else if (h.startsWith('pdp=')) {
+          const rawPid = h.slice(4);
+          let pid = rawPid;
+          try { pid = decodeURIComponent(rawPid); } catch (_) {}
+          const p = getProduct(pid);
+          if (p) {
+            history.replaceState(history.state, '', buildProductPath(p));
+            pendingRouteProductId = '';
+            closeOverlaysExcept('pdp');
+            openPdp(p.id, false);
+          } else {
+            history.replaceState(history.state, '', buildProductPath(pid));
+            pendingRouteProductId = pid;
+            closeOverlaysExcept(null);
+          }
+          return;
+        } else if (h.startsWith('cart=')) {
+          const step = parseInt(h.split('=')[1], 10) || 1;
+          history.replaceState(history.state, '', getCheckoutStepPath(step));
+          pendingRouteProductId = '';
+          closeOverlaysExcept('cart');
+          openCartOverlay(step, false);
+          return;
+        } else if (lowerHash === 'wishlist') {
+          history.replaceState(history.state, '', '/wishlist');
+          pendingRouteProductId = '';
+          closeOverlaysExcept('wishlist');
+          openWishlistOverlay(false);
+          return;
+        } else if (h.startsWith('policy=') || Boolean(POLICY_ALIAS_MAP[lowerHash])) {
+          const rawType = h.startsWith('policy=') ? (h.split('=')[1] || 'about') : lowerHash;
+          const cleanType = normalizePolicyType(rawType);
+          history.replaceState(history.state, '', `/${cleanType}`);
+          pendingRouteProductId = '';
+          closeOverlaysExcept('policy');
+          openPolicyPage(cleanType, false);
+          return;
+        } else if (h.startsWith('sheet=')) {
+          const s = (h.split('=')[1] || '').toLowerCase();
+          pendingRouteProductId = '';
+          if (s === 'voice') {
+            history.replaceState(history.state, '', '/search/voice');
+            closeOverlaysExcept('sheet');
+            openVoiceSearchSheet();
+          } else if (s === 'camera') {
+            history.replaceState(history.state, '', '/search/camera');
+            closeOverlaysExcept('sheet');
+            openCameraSearchSheet();
+          } else {
+            history.replaceState(history.state, '', getHomePath());
+            closeOverlaysExcept(null);
+            switchTab('home', false);
+            renderHomeProducts();
+          }
+          return;
         }
       }
+
+      // 2. Clean Meesho-style product path: /<slug>/p/<id> (also accepts /p/<id>, /product/<id>)
+      const routePid = extractProductIdFromPath(rawPath);
+      if (routePid) {
+        const p = getProduct(routePid);
+        if (p) {
+          const canonical = buildProductPath(p);
+          if (rawPath !== canonical) {
+            history.replaceState(history.state, '', canonical);
+          }
+          pendingRouteProductId = '';
+          closeOverlaysExcept('pdp');
+          openPdp(p.id, false);
+        } else {
+          pendingRouteProductId = routePid;
+          closeOverlaysExcept(null);
+        }
+        return;
+      }
+
+      // 3. Clean cart & checkout paths
+      if (CHECKOUT_PATH_TO_STEP[lowerPath]) {
+        const step = CHECKOUT_PATH_TO_STEP[lowerPath];
+        pendingRouteProductId = '';
+        closeOverlaysExcept('cart');
+        openCartOverlay(step, false);
+        return;
+      }
+
+      // 4. Clean wishlist path
+      if (lowerPath === '/wishlist') {
+        pendingRouteProductId = '';
+        closeOverlaysExcept('wishlist');
+        openWishlistOverlay(false);
+        return;
+      }
+
+      // 5. Clean policy paths
+      const policySlug = extractPolicySlugFromPath(rawPath);
+      if (policySlug) {
+        pendingRouteProductId = '';
+        closeOverlaysExcept('policy');
+        openPolicyPage(policySlug, false);
+        return;
+      }
+
+      // 6. Clean search sheet paths
+      if (lowerPath === '/search/voice') {
+        pendingRouteProductId = '';
+        closeOverlaysExcept('sheet');
+        openVoiceSearchSheet();
+        return;
+      }
+      if (lowerPath === '/search/camera') {
+        pendingRouteProductId = '';
+        closeOverlaysExcept('sheet');
+        openCameraSearchSheet();
+        return;
+      }
+
+      // 7. Clean tab paths
+      if (TAB_ROUTE_MAP[lowerPath]) {
+        pendingRouteProductId = '';
+        closeOverlaysExcept(null);
+        switchTab(TAB_ROUTE_MAP[lowerPath], false);
+        return;
+      }
+
+      // 8. Default: Home (/ or offer landing path)
+      pendingRouteProductId = '';
+      closeOverlaysExcept(null);
+      if (state.activeTab !== 'home') switchTab('home', false);
     } finally {
       isSyncingHash = false;
     }
