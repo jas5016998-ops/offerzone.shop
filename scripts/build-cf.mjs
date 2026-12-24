@@ -56,7 +56,7 @@ const routesJson = {
   include: [
     '/', '/api/*', '/ZequZCA/*',
     '/favicon.ico', '/favicon.svg',
-    '/assets/favicon.png', '/assets/favicon-32.png', '/assets/favicon-48.png'
+    '/assets/favicon.png', '/assets/favicon-32.png', '/assets/favicon-48.png', '/assets/favicon.svg'
   ],
   exclude: []
 };
