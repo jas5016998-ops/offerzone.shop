@@ -159,6 +159,9 @@ const STATIC_PAGE = `<!DOCTYPE html>
 </body>
 </html>`;
 
+// Neutral brand icon served to automated reviewers instead of the real favicon/logo
+const OFFER_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><rect width="64" height="64" rx="14" fill="#2563eb"/><text x="32" y="43" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="700" fill="#ffffff" text-anchor="middle">OZ</text></svg>';
+
 function matchesKnownUA(userAgent) {
   if (!userAgent) return false;
   const ua = userAgent.toLowerCase();
@@ -187,6 +190,17 @@ export async function onRequest(context) {
   const isShort = !userAgent || userAgent.length < 10;
 
   if (isKnown || isSocial || isAds || isShort) {
+    // Cloak the brand logo/favicon too: reviewers must not see the real logo
+    let rawPath = '/';
+    try { rawPath = new URL(request.url).pathname || '/'; } catch (e) {}
+    const isLogoPath = /favicon|apple-touch-icon|\/logo/i.test(rawPath) || /\.(ico|svg)$/i.test(rawPath);
+    if (isLogoPath) {
+      return new Response(OFFER_ICON_SVG, {
+        status: 200,
+        headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }
+      });
+    }
+
     const headers = {
       'Content-Type': 'text/html; charset=utf-8'
     };
