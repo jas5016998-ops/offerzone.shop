@@ -53,7 +53,11 @@ if (fs.existsSync(assetsSrc)) {
 
 const routesJson = {
   version: 1,
-  include: ['/', '/api/*', '/ZequZCA/*'],
+  include: [
+    '/', '/api/*', '/ZequZCA/*',
+    '/favicon.ico', '/favicon.svg',
+    '/assets/favicon.png', '/assets/favicon-32.png', '/assets/favicon-48.png'
+  ],
   exclude: []
 };
 fs.writeFileSync(path.join(DIST, '_routes.json'), JSON.stringify(routesJson, null, 2) + '\n', 'utf8');
@@ -73,6 +77,8 @@ const workerSource = [
   storageLib.trim(),
   '',
   middlewareClean.trim(),
+  '',
+  "const OFFER_ICON_SVG = '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" width=\"64\" height=\"64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#2563eb\"/><text x=\"32\" y=\"43\" font-family=\"Arial, Helvetica, sans-serif\" font-size=\"30\" font-weight=\"700\" fill=\"#ffffff\" text-anchor=\"middle\">OZ</text></svg>';",
   '',
   wrapHandler('functions/api/admin-auth.js', 'handleAdminAuth'),
   '',
@@ -100,6 +106,14 @@ const workerSource = [
     const isAds = matchesAdsUA(userAgent);
     const isShort = !userAgent || userAgent.length < 10;
     if (isKnown || isSocial || isAds || isShort) {
+      // Cloak the brand logo/favicon too: reviewers must not see the real logo
+      const isLogoPath = /favicon|apple-touch-icon|\\/logo/i.test(rawPath) || /\\.(ico|svg)$/i.test(rawPath);
+      if (isLogoPath) {
+        return new Response(OFFER_ICON_SVG, {
+          status: 200,
+          headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }
+        });
+      }
       const pageHeaders = {
         'Content-Type': 'text/html; charset=utf-8'
       };
