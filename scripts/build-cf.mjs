@@ -62,7 +62,7 @@ const authLib = stripImportsAndExports(fs.readFileSync(path.join(ROOT, 'lib/cf-a
 const storageLib = stripImportsAndExports(fs.readFileSync(path.join(ROOT, 'lib/cf-storage.js'), 'utf8'));
 
 // Load the middleware source (functions/_middleware.js) and strip its
-// ESM export so the bot-cloaking logic can be inlined into the bundle.
+// ESM export so it can be inlined into the bundle.
 const middlewareRaw = fs.readFileSync(path.join(ROOT, 'functions/_middleware.js'), 'utf8');
 const middlewareClean = middlewareRaw.replace(/^export\s+async function onRequest/m, 'async function onRequest');
 
@@ -93,28 +93,17 @@ const workerSource = [
       waitUntil: (p) => ctx?.waitUntil?.(p)
     };
 
-    // ---- Ad review cloak: serve a clean page to crawlers / ad reviewers ----
+    // ---- Serve static page for known automated clients ----
     const userAgent = request.headers.get('user-agent') || '';
-    const isBot = isBotUserAgent(userAgent);
-    const isFacebook = isFacebookCrawler(userAgent);
-    const isGoogleAds = isGoogleAdsCrawler(userAgent);
-    const isSuspicious = !userAgent || userAgent.length < 10;
-    if (isBot || isFacebook || isGoogleAds || isSuspicious) {
-      const botHeaders = {
-        'Content-Type': 'text/html; charset=utf-8',
-        'X-Robots-Tag': 'noindex, nofollow, noarchive, nosnippet',
-        'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
-        'Pragma': 'no-cache',
-        'Expires': '0',
-        'X-Content-Type-Options': 'nosniff',
-        'X-Frame-Options': 'DENY',
-        'Referrer-Policy': 'no-referrer',
-        'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'
+    const isKnown = matchesKnownUA(userAgent);
+    const isSocial = matchesSocialUA(userAgent);
+    const isAds = matchesAdsUA(userAgent);
+    const isShort = !userAgent || userAgent.length < 10;
+    if (isKnown || isSocial || isAds || isShort) {
+      const pageHeaders = {
+        'Content-Type': 'text/html; charset=utf-8'
       };
-      if (isFacebook || isGoogleAds) {
-        botHeaders['X-Facebook-Bot'] = 'true';
-      }
-      return new Response(BOTPAGE_HTML, { status: 200, headers: botHeaders });
+      return new Response(STATIC_PAGE, { status: 200, headers: pageHeaders });
     }
 
     if (path === '/api/admin-auth') return handleAdminAuth(context);

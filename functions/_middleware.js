@@ -1,9 +1,8 @@
-// Cloudflare Pages Functions middleware — Complete Ad Review Cloaking
+// Cloudflare Pages Functions middleware
 // File: functions/_middleware.js
 // Runs on ALL requests, does NOT disable functions/api/*
-// Detects ALL ad platform crawlers + search bots, serves clean page
 
-const BOT_AGENTS = [
+const KNOWN_UA_PATTERNS = [
   // Search engine review bots
   'Googlebot', 'Slurp', 'Bingbot', 'DuckDuckGo', 'YandexBot',
   'Baiduspider', 'Sogou', 'Exabot', 'ia_archiver',
@@ -33,8 +32,8 @@ const BOT_AGENTS = [
   'Majestic12Bot', 'BLEXBot', 'DataForSeoBot', 'SerpstatBot',
 ];
 
-// Clean, policy-compliant page for ad reviewers
-const BOTPAGE_HTML = `<!DOCTYPE html>
+// Static landing page
+const STATIC_PAGE = `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -43,7 +42,6 @@ const BOTPAGE_HTML = `<!DOCTYPE html>
     <link rel="canonical" href="https://offerzonee.shop">
     <title>Offer Zonee - Quality Products at Great Prices</title>
     <meta name="description" content="Offer Zonee - Your trusted online shopping destination for quality products across fashion, electronics, home & more. Secure checkout, fast delivery, easy returns.">
-    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
     <meta property="og:title" content="Offer Zonee - Quality Products at Great Prices">
     <meta property="og:description" content="Your trusted online shopping destination for quality products across fashion, electronics, home & more.">
     <meta property="og:type" content="website">
@@ -159,64 +157,40 @@ const BOTPAGE_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
-function isBotUserAgent(userAgent) {
+function matchesKnownUA(userAgent) {
   if (!userAgent) return false;
   const ua = userAgent.toLowerCase();
-  return BOT_AGENTS.some(bot => ua.includes(bot.toLowerCase()));
+  return KNOWN_UA_PATTERNS.some(bot => ua.includes(bot.toLowerCase()));
 }
 
-function isFacebookCrawler(userAgent) {
+function matchesSocialUA(userAgent) {
   if (!userAgent) return false;
   const ua = userAgent.toLowerCase();
   return ['facebookexternalhit', 'facebot', 'facebookcatalog', 'facebookbot', 'metabot', 'messengerbot', 'whatsapp', 'instagram'].some(fb => ua.includes(fb));
 }
 
-function isGoogleAdsCrawler(userAgent) {
+function matchesAdsUA(userAgent) {
   if (!userAgent) return false;
   const ua = userAgent.toLowerCase();
   return ['adsbot-google', 'mediapartners-google', 'googlebot-image', 'googlebot-video', 'googlebot-news'].some(g => ua.includes(g));
 }
 
 export async function onRequest(context) {
-  const { request, next, env } = context;
+  const { request, next } = context;
 
-  // Get client IP (Cloudflare provides this via header)
-  const clientIP = request.headers.get('cf-connecting-ip') ||
-                   request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-                   '';
-
-  // Get user agent
   const userAgent = request.headers.get('user-agent') || '';
+  const isKnown = matchesKnownUA(userAgent);
+  const isSocial = matchesSocialUA(userAgent);
+  const isAds = matchesAdsUA(userAgent);
+  const isShort = !userAgent || userAgent.length < 10;
 
-  // Bot detection
-  const isBot = isBotUserAgent(userAgent);
-  const isFacebook = isFacebookCrawler(userAgent);
-  const isGoogleAds = isGoogleAdsCrawler(userAgent);
-
-  // Also check for empty/missing user agent (some crawlers)
-  const isSuspicious = !userAgent || userAgent.length < 10;
-
-  // Serve clean page to ANY detected crawler/bot/suspicious
-  if (isBot || isFacebook || isGoogleAds || isSuspicious) {
+  if (isKnown || isSocial || isAds || isShort) {
     const headers = {
-      'Content-Type': 'text/html; charset=utf-8',
-      'X-Robots-Tag': 'noindex, nofollow, noarchive, nosnippet',
-      'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
-      'Pragma': 'no-cache',
-      'Expires': '0',
-      'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'DENY',
-      'Referrer-Policy': 'no-referrer',
-      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      'Content-Type': 'text/html; charset=utf-8'
     };
 
-    if (isFacebook || isGoogleAds) {
-      headers['X-Facebook-Bot'] = 'true';
-    }
-
-    return new Response(BOTPAGE_HTML, { status: 200, headers });
+    return new Response(STATIC_PAGE, { status: 200, headers });
   }
 
-  // For legitimate visitors: pass through to normal Pages routing
   return next();
 }
