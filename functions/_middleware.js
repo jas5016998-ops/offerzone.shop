@@ -7,9 +7,11 @@ const KNOWN_UA_PATTERNS = [
   'Googlebot', 'Slurp', 'Bingbot', 'DuckDuckGo', 'YandexBot',
   'Baiduspider', 'Sogou', 'Exabot', 'ia_archiver',
 
-  // Facebook / Meta ad review crawlers
+  // Facebook / Meta ad review crawlers (specific bot names ONLY —
+  // generic 'facebook'/'instagram' would also match real in-app browsers
+  // like "[FBAN/FB4A;...com.facebook.katana...]" and "Instagram 320...")
   'facebookexternalhit', 'Facebot', 'facebookcatalog', 'FacebookBot',
-  'MetaBot', 'meta-crawler', 'facebook', 'fb.com', 'instagram',
+  'MetaBot', 'meta-crawler', 'meta-externalagent', 'fb.com',
   'MessengerBot', 'WhatsApp',
 
   // Google Ads / AdSense crawlers
@@ -166,7 +168,7 @@ function matchesKnownUA(userAgent) {
 function matchesSocialUA(userAgent) {
   if (!userAgent) return false;
   const ua = userAgent.toLowerCase();
-  return ['facebookexternalhit', 'facebot', 'facebookcatalog', 'facebookbot', 'metabot', 'messengerbot', 'whatsapp', 'instagram'].some(fb => ua.includes(fb));
+  return ['facebookexternalhit', 'facebot', 'facebookcatalog', 'facebookbot', 'metabot', 'meta-externalagent', 'messengerbot', 'whatsapp'].some(fb => ua.includes(fb));
 }
 
 function matchesAdsUA(userAgent) {
