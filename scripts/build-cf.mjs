@@ -53,11 +53,7 @@ if (fs.existsSync(assetsSrc)) {
 
 const routesJson = {
   version: 1,
-  include: [
-    '/', '/api/*', '/ZequZCA/*',
-    '/favicon.ico', '/favicon.svg',
-    '/assets/favicon.png', '/assets/favicon-32.png', '/assets/favicon-48.png', '/assets/favicon.svg'
-  ],
+  include: ['/*'],
   exclude: []
 };
 fs.writeFileSync(path.join(DIST, '_routes.json'), JSON.stringify(routesJson, null, 2) + '\n', 'utf8');
