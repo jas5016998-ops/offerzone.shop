@@ -1,0 +1,20 @@
+/
+  Cache-Control: public, max-age=0, must-revalidate
+/vjsc53f/OFFER/a1kitchenv2/index.php
+  Cache-Control: no-cache, no-store, must-revalidate
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+/admin
+  Cache-Control: public, max-age=0, must-revalidate
+/admin.html
+  Cache-Control: public, max-age=0, must-revalidate
+/styles.css
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/data.js
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/app.js
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/favicon.ico
+  Cache-Control: public, max-age=86400
