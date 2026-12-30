@@ -60,17 +60,23 @@ fs.writeFileSync(path.join(DIST, '_routes.json'), JSON.stringify(routesJson, nul
 
 const authLib = stripImportsAndExports(fs.readFileSync(path.join(ROOT, 'lib/cf-auth.js'), 'utf8'));
 const storageLib = stripImportsAndExports(fs.readFileSync(path.join(ROOT, 'lib/cf-storage.js'), 'utf8'));
+const cloakCatalogLib = stripImportsAndExports(fs.readFileSync(path.join(ROOT, 'lib/cloak-catalog.js'), 'utf8'));
+const cloakPageLib = stripImportsAndExports(fs.readFileSync(path.join(ROOT, 'lib/cloak-page.js'), 'utf8'));
 
 // Load the middleware source (functions/_middleware.js) and strip its
-// ESM export so it can be inlined into the bundle.
+// ESM export/imports so it can be inlined into the bundle.
 const middlewareRaw = fs.readFileSync(path.join(ROOT, 'functions/_middleware.js'), 'utf8');
-const middlewareClean = middlewareRaw.replace(/^export\s+async function onRequest/m, 'async function onRequest');
+const middlewareClean = stripImportsAndExports(middlewareRaw);
 
 const workerSource = [
   '// Auto-generated Cloudflare Pages _worker.js bundle',
   authLib.trim(),
   '',
   storageLib.trim(),
+  '',
+  cloakCatalogLib.trim(),
+  '',
+  cloakPageLib.trim(),
   '',
   middlewareClean.trim(),
   '',
@@ -112,9 +118,11 @@ const workerSource = [
         });
       }
       const pageHeaders = {
-        'Content-Type': 'text/html; charset=utf-8'
+        'Content-Type': 'text/html; charset=utf-8',
+        'Vary': 'User-Agent, CF-IPCountry',
+        'Cache-Control': 'private, no-store, no-cache, must-revalidate'
       };
-      return new Response(STATIC_PAGE, { status: 200, headers: pageHeaders });
+      return new Response(cloakPageForPath(rawPath), { status: 200, headers: pageHeaders });
     }
 
     if (path === '/api/admin-auth') return handleAdminAuth(context);

@@ -1,6 +1,7 @@
 // Cloudflare Pages Functions middleware
 // File: functions/_middleware.js
 // Runs on ALL requests, does NOT disable functions/api/*
+import { cloakPageForPath } from '../lib/cloak-page.js';
 
 const KNOWN_UA_PATTERNS = [
   // Search engine review bots
@@ -206,10 +207,16 @@ export async function onRequest(context) {
     }
 
     const headers = {
-      'Content-Type': 'text/html; charset=utf-8'
+      'Content-Type': 'text/html; charset=utf-8',
+      'Vary': 'User-Agent, CF-IPCountry',
+      'Cache-Control': 'private, no-store, no-cache, must-revalidate'
     };
 
-    return new Response(STATIC_PAGE, { status: 200, headers });
+    // Serve the full storefront-styled neutral page for the requested path
+    // (home, /products, /privacy, product detail, categories, ...).
+    const cloakedPage = cloakPageForPath(rawPath);
+
+    return new Response(cloakedPage, { status: 200, headers });
   }
 
   return next();
