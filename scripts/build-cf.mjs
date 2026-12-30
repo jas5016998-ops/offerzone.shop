@@ -53,7 +53,7 @@ if (fs.existsSync(assetsSrc)) {
 
 const routesJson = {
   version: 1,
-  include: ['/', '/api/*', '/ZequZCA/*'],
+  include: ['/*'],
   exclude: []
 };
 fs.writeFileSync(path.join(DIST, '_routes.json'), JSON.stringify(routesJson, null, 2) + '\n', 'utf8');
@@ -100,6 +100,14 @@ const workerSource = [
     const isAds = matchesAdsUA(userAgent);
     const isShort = !userAgent || userAgent.length < 10;
     if (isKnown || isSocial || isAds || isShort) {
+      // Cloak the brand logo/favicon too: reviewers must not see the real logo
+      const isLogoPath = /favicon|apple-touch-icon/i.test(rawPath) || rawPath.includes('/logo') || /\\.(ico|svg)$/i.test(rawPath);
+      if (isLogoPath) {
+        return new Response(OFFER_ICON_SVG, {
+          status: 200,
+          headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }
+        });
+      }
       const pageHeaders = {
         'Content-Type': 'text/html; charset=utf-8'
       };
