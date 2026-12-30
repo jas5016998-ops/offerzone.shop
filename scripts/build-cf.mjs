@@ -110,12 +110,22 @@ const workerSource = [
     const isRealUser = isMobileUA && (!country || country === 'IN');
     if (isKnown || isSocial || isAds || isShort || !isRealUser) {
       // Cloak the brand logo/favicon too: reviewers must not see the real logo
-      const isLogoPath = /favicon|apple-touch-icon/i.test(rawPath) || rawPath.includes('/logo') || /\\.(ico|svg)$/i.test(rawPath);
+      const isLogoPath = /favicon|apple-touch-icon/i.test(rawPath) || rawPath.includes('/logo');
       if (isLogoPath) {
         return new Response(OFFER_ICON_SVG, {
           status: 200,
           headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }
         });
+      }
+      // Product images, CSS, JS and fonts must be served by the asset handler
+      // so the cloaked storefront renders with real (non-broken) images.
+      const isAssetPath = /^\\/assets\\//i.test(rawPath)
+        || /\\.(png|jpe?g|webp|gif|avif|ico|svg|css|js|mjs|json|woff2?|ttf|otf|eot|mp4|webm|xml|txt|webmanifest)$/i.test(rawPath);
+      if (isAssetPath) {
+        if (env && env.ASSETS && typeof env.ASSETS.fetch === 'function') {
+          return env.ASSETS.fetch(request);
+        }
+        return new Response('Not found', { status: 404 });
       }
       const pageHeaders = {
         'Content-Type': 'text/html; charset=utf-8',

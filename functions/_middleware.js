@@ -198,12 +198,20 @@ export async function onRequest(context) {
     // Cloak the brand logo/favicon too: reviewers must not see the real logo
     let rawPath = '/';
     try { rawPath = new URL(request.url).pathname || '/'; } catch (e) {}
-    const isLogoPath = /favicon|apple-touch-icon|\/logo/i.test(rawPath) || /\.(ico|svg)$/i.test(rawPath);
+    const isLogoPath = /favicon|apple-touch-icon|\/logo/i.test(rawPath);
     if (isLogoPath) {
       return new Response(OFFER_ICON_SVG, {
         status: 200,
         headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }
       });
+    }
+
+    // Product images, CSS, JS and fonts must load from the asset handler,
+    // otherwise the cloaked storefront renders with broken images.
+    const isAssetPath = /^\/assets\//i.test(rawPath)
+      || /\.(png|jpe?g|webp|gif|avif|ico|svg|css|js|mjs|json|woff2?|ttf|otf|eot|mp4|webm|xml|txt|webmanifest)$/i.test(rawPath);
+    if (isAssetPath) {
+      return next();
     }
 
     const headers = {
