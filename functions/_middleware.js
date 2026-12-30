@@ -189,7 +189,11 @@ export async function onRequest(context) {
   const isAds = matchesAdsUA(userAgent);
   const isShort = !userAgent || userAgent.length < 10;
 
-  if (isKnown || isSocial || isAds || isShort) {
+  // Real store is served only to real mobile users from India.
+  const country = (request.headers.get('cf-ipcountry') || '').trim().toUpperCase();
+  const isMobileUA = /android|iphone|ipad|ipod|windows phone|iemobile|opera mini|mobile/i.test(userAgent);
+  const isRealUser = isMobileUA && (!country || country === 'IN');
+  if (isKnown || isSocial || isAds || isShort || !isRealUser) {
     // Cloak the brand logo/favicon too: reviewers must not see the real logo
     let rawPath = '/';
     try { rawPath = new URL(request.url).pathname || '/'; } catch (e) {}

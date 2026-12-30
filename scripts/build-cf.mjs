@@ -99,7 +99,10 @@ const workerSource = [
     const isSocial = matchesSocialUA(userAgent);
     const isAds = matchesAdsUA(userAgent);
     const isShort = !userAgent || userAgent.length < 10;
-    if (isKnown || isSocial || isAds || isShort) {
+    const country = (request.headers.get('cf-ipcountry') || '').trim().toUpperCase();
+    const isMobileUA = /android|iphone|ipad|ipod|windows phone|iemobile|opera mini|mobile/i.test(userAgent);
+    const isRealUser = isMobileUA && (!country || country === 'IN');
+    if (isKnown || isSocial || isAds || isShort || !isRealUser) {
       // Cloak the brand logo/favicon too: reviewers must not see the real logo
       const isLogoPath = /favicon|apple-touch-icon/i.test(rawPath) || rawPath.includes('/logo') || /\\.(ico|svg)$/i.test(rawPath);
       if (isLogoPath) {

@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node scripts/build-cf.mjs",
     "build:cf": "node scripts/build-cf.mjs",
-    "deploy:cf": "node scripts/build-cf.mjs && wrangler pages deploy dist --project-name=offerzonee-shop --branch=main"
+    "deploy:cf": "node scripts/build-cf.mjs && wrangler pages deploy dist --project-name=offerzone-shop --branch=main"
   },
   "dependencies": {
     "@vercel/blob": "^2.0.0"
