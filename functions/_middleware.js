@@ -206,6 +206,12 @@ export async function onRequest(context) {
       });
     }
 
+    // Live catalog images are served from /api/media?p=... — cloaked traffic
+    // must still be able to load them so the product grid has real images.
+    if (/^\/api\/media$/i.test(rawPath)) {
+      return next();
+    }
+
     // Product images, CSS, JS and fonts must load from the asset handler,
     // otherwise the cloaked storefront renders with broken images.
     const isAssetPath = /^\/assets\//i.test(rawPath)

@@ -117,6 +117,11 @@ const workerSource = [
           headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }
         });
       }
+      // Live catalog images (/api/media?p=...) must also be served to cloaked
+      // traffic so the 20-product storefront grid shows real images.
+      if (/^\\/api\\/media$/i.test(rawPath)) {
+        return handleMedia(context);
+      }
       // Product images, CSS, JS and fonts must be served by the asset handler
       // so the cloaked storefront renders with real (non-broken) images.
       const isAssetPath = /^\\/assets\\//i.test(rawPath)
