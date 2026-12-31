@@ -70,6 +70,24 @@ const productHtml = cloakProductPage('velezza-silk-printed-women-kaftan-nighty-g
 check('product page: Add to Cart -> /checkout/address', /location\.href='\/checkout\/address';return false;">Add to Cart/.test(productHtml));
 check('product page: Buy Now -> /checkout/address', /location\.href='\/checkout\/address';return false;">Buy Now/.test(productHtml));
 
+// The cart JSON sits inside a double-quoted HTML attribute: its quotes must be
+// HTML-escaped, otherwise the attribute gets cut off and clicking does nothing.
+const onclickAttr = /onclick="([^"]*)"/.exec(productHtml);
+let decodedOnclick = onclickAttr
+  ? onclickAttr[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+  : '';
+let addedItem = null;
+let navTo = '';
+try {
+  new Function('OZCart', 'location', decodedOnclick)(
+    { add(it) { addedItem = it; } },
+    { set href(v) { navTo = v; }, get href() { return navTo; } }
+  );
+} catch (e) {
+  decodedOnclick = '';
+}
+check('product page: Buy Now onclick is valid JS after HTML decode', !!addedItem && navTo === '/checkout/address', `nav=${navTo}`);
+
 // ---- 2. Step 1: delivery address ---------------------------------------
 const routeAddress = CLOAK_PATHS['/checkout/address'];
 check('route /checkout/address serves the delivery address page', /Delivery address/.test(routeAddress) && /id="addressForm"/.test(routeAddress));
