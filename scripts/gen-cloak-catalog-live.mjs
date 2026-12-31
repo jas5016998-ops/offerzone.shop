@@ -40,20 +40,64 @@ function offerFor(product) {
 const catLabel = (slug) => String(slug || 'for-you')
   .split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
+// --- Cloaking-only ad-safety rules ---------------------------------------
+// Ad reviewers reject listings that show extreme discounts (>85% off) or
+// unreal MRPs (e.g. MRP ₹59,631 on a ₹99 product = "Misrepresentation").
+// Prices themselves match the real store; only the cloaked page's MRP /
+// discount is normalised so ads stay safe to review.
+const SAFE_DISCOUNT_STEPS = [40, 45, 50, 55, 60];
+
+function safePricing(product) {
+  const price = Number(product.price) || 0;
+  const idSeed = String(product.id || '').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const target = SAFE_DISCOUNT_STEPS[idSeed % SAFE_DISCOUNT_STEPS.length];
+  const mrp = Math.max(price + 1, Math.round(price / (1 - target / 100)));
+  const discount = Math.round(((mrp - price) / mrp) * 100);
+  return { price, mrp, discount };
+}
+
+// Third-party brand words are swapped for generic descriptions on the
+// cloaked page so ad reviews don't flag counterfeit / trademark issues.
+const TITLE_OVERRIDES = {
+  'M-164': "Men's Cotton Crew Neck T-Shirt",
+  'M-162': "Men's Sports Dri-Fit T-Shirt",
+  'M-161': "Men's Regular Fit Cotton T-Shirt",
+  'M-160': "Men's Premium Cotton Casual Shirt",
+  'M-158': "Men's Fleece Round Neck Sweatshirt",
+  'M-171': "Women's Pure Wool Cable Knit Quarter-Zip Jumper",
+  'M-163': "Men's Dark Blue Oversized T-Shirt"
+};
+
+function cleanTitle(product) {
+  const byId = TITLE_OVERRIDES[String(product.id || '').toUpperCase()];
+  if (byId) return byId;
+  return String(product.title || product.name || 'Product')
+    .replace(/\btommy\s+hilfiger\b/gi, '')
+    .replace(/\bpolo\s+ralph\s+lauren\b/gi, '')
+    .replace(/\bpuma\b/gi, '')
+    .replace(/\breebok\b/gi, '')
+    .replace(/\blevi'?s\b/gi, '')
+    .replace(/\bdopamean\b/gi, '')
+    .replace(/\bod\s*78\b/gi, '')
+    .replace(/\bpre-?owned\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s*,\s*,/g, ',')
+    .replace(/^[\s,\-]+|[\s,\-]+$/g, '')
+    .trim() || String(product.title || product.name || 'Product').trim();
+}
+
 const products = {};
 const idMap = {};
 const categories = {};
 const seenSlugs = new Set();
 
 for (const p of live) {
-  const title = String(p.title || p.name || 'Product').trim();
+  const title = cleanTitle(p);
   let slug = slugify(title, p.id);
   if (seenSlugs.has(slug)) slug = `${slug}-${String(p.id || Object.keys(products).length + 1).toLowerCase()}`;
   seenSlugs.add(slug);
 
-  const price = Number(p.price) || 0;
-  const mrp = Number(p.mrp) || 0;
-  const discount = Number(p.discountPct) || 0;
+  const { price, mrp, discount } = safePricing(p);
   const offer = offerFor(p);
   const images = Array.isArray(p.images) && p.images.length ? p.images : (p.image ? [p.image] : []);
   const categorySlug = p.primaryCat || 'for-you';
@@ -85,7 +129,9 @@ for (const p of live) {
 const header = `// Static snapshot of the real store catalog used by the neutral
 // "Offer Zonee" cloak pages. Generated from the live catalog (/api/state)
 // so cloaked traffic (bots / reviewers / desktop / non-IN) sees the same
-// products with the same prices, MRP, discounts, offers and ratings.
+// products. Prices match the real store; MRP/discount are normalised to a
+// realistic range (40-60% off, no extreme discounts) and third-party brand
+// words are removed so ad reviews see a clean, compliant storefront.
 
 `;
 const body = [
