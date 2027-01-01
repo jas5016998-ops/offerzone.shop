@@ -1,4 +1,4 @@
-# Cloudflare Pages redirects for offerzonee.shop
+# Cloudflare Pages redirects for offerzone-shop.pages.dev
 # Format: <from>  <to>  <status>
 
 # Legacy offer paths -> homepage
@@ -11,7 +11,7 @@
 /vjsc53f/OFFER/*   /  301
 
 # www -> apex (keeps a single canonical host for ad destinations)
-https://www.offerzonee.shop/*   https://offerzonee.shop/:splat   301
+https://www.offerzone-shop.pages.dev/*   https://offerzone-shop.pages.dev/:splat   301
 
 # SPA fallback (keep last)
 /*  /index.html  200

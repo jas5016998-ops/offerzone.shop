@@ -42,13 +42,13 @@ const STATIC_PAGE = `<!DOCTYPE html>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <link rel="canonical" href="https://offerzonee.shop">
+    <link rel="canonical" href="https://offerzone-shop.pages.dev/">
     <title>Offer Zonee - Quality Products at Great Prices</title>
     <meta name="description" content="Offer Zonee - Your trusted online shopping destination for quality products across fashion, electronics, home & more. Secure checkout, fast delivery, easy returns.">
     <meta property="og:title" content="Offer Zonee - Quality Products at Great Prices">
     <meta property="og:description" content="Your trusted online shopping destination for quality products across fashion, electronics, home & more.">
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://offerzonee.shop/">
+    <meta property="og:url" content="https://offerzone-shop.pages.dev/">
     <meta property="og:site_name" content="Offer Zonee">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Offer Zonee - Quality Products at Great Prices">
@@ -146,7 +146,7 @@ const STATIC_PAGE = `<!DOCTYPE html>
             <section class="section">
                 <h2>Our Commitment</h2>
                 <p>We comply with all applicable laws and platform policies.</p>
-                <p><strong>Contact:</strong> support@offerzonee.shop | +91 98765 43210</p>
+                <p><strong>Contact:</strong> support@offerzone-shop.pages.dev | +91 98765 43210</p>
             </section>
         </main>
         <footer>
@@ -222,13 +222,15 @@ export async function onRequest(context) {
 
     const headers = {
       'Content-Type': 'text/html; charset=utf-8',
-      'Vary': 'User-Agent, CF-IPCountry',
-      'Cache-Control': 'private, no-store, no-cache, must-revalidate'
+      'Vary': 'CF-IPCountry',
+      'Cache-Control': 'public, max-age=0, must-revalidate'
     };
 
     // Serve the full storefront-styled neutral page for the requested path
     // (home, /products, /privacy, product detail, categories, ...).
-    const cloakedPage = cloakPageForPath(rawPath);
+    let origin = CLOAK_ORIGIN_PLACEHOLDER;
+    try { origin = new URL(request.url).origin; } catch (e) {}
+    const cloakedPage = cloakPageForPath(rawPath, origin);
 
     return new Response(cloakedPage, { status: 200, headers });
   }

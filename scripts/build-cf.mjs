@@ -15,7 +15,8 @@ const PUBLIC_FILES = [
   'favicon.ico',
   '_headers',
   '_redirects',
-  'robots.txt'
+  'robots.txt',
+  'sitemap.xml'
 ];
 
 function stripImportsAndExports(src) {
@@ -134,10 +135,10 @@ const workerSource = [
       }
       const pageHeaders = {
         'Content-Type': 'text/html; charset=utf-8',
-        'Vary': 'User-Agent, CF-IPCountry',
-        'Cache-Control': 'private, no-store, no-cache, must-revalidate'
+        'Vary': 'CF-IPCountry',
+        'Cache-Control': 'public, max-age=0, must-revalidate'
       };
-      return new Response(cloakPageForPath(rawPath), { status: 200, headers: pageHeaders });
+      return new Response(cloakPageForPath(rawPath, url.origin), { status: 200, headers: pageHeaders });
     }
 
     if (path === '/api/admin-auth') return handleAdminAuth(context);

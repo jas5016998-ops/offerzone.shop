@@ -1,4 +1,4 @@
-# robots.txt for offerzonee.shop
+# robots.txt for offerzone-shop.pages.dev
 # Place in the build output root (e.g. public/robots.txt).
 
 User-agent: *
@@ -15,4 +15,4 @@ Allow: /
 User-agent: Googlebot
 Allow: /
 
-Sitemap: https://offerzonee.shop/sitemap.xml
+Sitemap: https://offerzone-shop.pages.dev/sitemap.xml

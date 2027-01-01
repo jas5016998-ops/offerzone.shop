@@ -4016,7 +4016,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${(state.settings.domain || 'offerzonee.shop').replace(/[^a-z0-9.-]/gi, '-')}-backup.json`;
+      a.download = `${(state.settings.domain || 'offerzone-shop.pages.dev').replace(/[^a-z0-9.-]/gi, '-')}-backup.json`;
       a.click();
       URL.revokeObjectURL(url);
       showToast('Backup downloaded!');

@@ -1,8 +1,8 @@
 window.APP_DATA = {
   defaultSettings: {
     storeName: 'Offer Zonee',
-    domain: 'offerzonee.shop',
-    supportEmail: 'support@offerzonee.shop',
+    domain: 'offerzone-shop.pages.dev',
+    supportEmail: 'support@offerzone-shop.pages.dev',
     supportPhone: '+91 98765 43210',
     businessAddress: 'Shop 12, Flora Fountain, Fort, Mumbai, Maharashtra - 400001, India',
     businessHours: 'Mon - Sat, 10:00 AM - 7:00 PM IST',
