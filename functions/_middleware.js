@@ -228,7 +228,7 @@ export async function onRequest(context) {
 
     // Serve the full storefront-styled neutral page for the requested path
     // (home, /products, /privacy, product detail, categories, ...).
-    let origin = CLOAK_ORIGIN_PLACEHOLDER;
+    let origin = 'https://offerzone-shop.pages.dev';
     try { origin = new URL(request.url).origin; } catch (e) {}
     const cloakedPage = cloakPageForPath(rawPath, origin);
 
