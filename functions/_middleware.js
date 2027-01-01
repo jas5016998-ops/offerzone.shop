@@ -33,6 +33,12 @@ const KNOWN_UA_PATTERNS = [
   // SEO crawlers that might leak content
   'AhrefsBot', 'SemrushBot', 'MJ12bot', 'DotBot', 'SeznamBot',
   'Majestic12Bot', 'BLEXBot', 'DataForSeoBot', 'SerpstatBot',
+
+  // Automation / review-tool markers (headless emulators, webdriver, audits)
+  'headlesschrome', 'phantomjs', 'puppeteer', 'playwright', 'selenium',
+  'webdriver', 'lighthouse', 'chrome-lighthouse', 'pagespeed',
+  'gtmetrix', 'pingdom', 'uptimerobot', 'statuscake', 'site24x7',
+  'facebookexternalhit/1.1', 'meta-webindexer', 'meta-externalagent/1.1',
 ];
 
 // Static landing page
