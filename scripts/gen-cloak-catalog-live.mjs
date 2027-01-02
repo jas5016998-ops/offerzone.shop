@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pricingFor } from './cloak-pricing.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -27,34 +28,14 @@ function slugify(title, fallbackId) {
   return trimmed || `product-${String(fallbackId || '').toLowerCase()}`;
 }
 
-function offerFor(product) {
-  const priceNum = Number(product.price) || 0;
-  const idSeed = String(product.id || '').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  const offerCount = (idSeed % 3) + 1;
-  const offerPrice = (Number(product.offerPrice) > 0 && Number(product.offerPrice) < priceNum)
-    ? Number(product.offerPrice)
-    : Math.max(1, Math.round(priceNum - Math.min(25, Math.max(10, Math.round(priceNum * 0.12)))));
-  return { offerPrice, offerCount, offerText: `\u20b9${offerPrice} with ${offerCount} Special Offer${offerCount > 1 ? 's' : ''}` };
-}
-
 const catLabel = (slug) => String(slug || 'for-you')
   .split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
 // --- Cloaking-only ad-safety rules ---------------------------------------
-// Ad reviewers reject listings that show extreme discounts (>85% off) or
-// unreal MRPs (e.g. MRP ₹59,631 on a ₹99 product = "Misrepresentation").
-// Prices themselves match the real store; only the cloaked page's MRP /
-// discount is normalised so ads stay safe to review.
-const SAFE_DISCOUNT_STEPS = [40, 45, 50, 55, 60];
-
-function safePricing(product) {
-  const price = Number(product.price) || 0;
-  const idSeed = String(product.id || '').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  const target = SAFE_DISCOUNT_STEPS[idSeed % SAFE_DISCOUNT_STEPS.length];
-  const mrp = Math.max(price + 1, Math.round(price / (1 - target / 100)));
-  const discount = Math.round(((mrp - price) / mrp) * 100);
-  return { price, mrp, discount };
-}
+// The cloaked page must not look like a bait-priced storefront. Realistic
+// tier-based prices, modest markdowns and varied ratings come from the shared
+// policy in scripts/cloak-pricing.mjs — the same one used by
+// scripts/reprice-cloak-catalog.mjs.
 
 // Third-party brand words are swapped for generic descriptions on the
 // cloaked page so ad reviews don't flag counterfeit / trademark issues.
@@ -97,8 +78,7 @@ for (const p of live) {
   if (seenSlugs.has(slug)) slug = `${slug}-${String(p.id || Object.keys(products).length + 1).toLowerCase()}`;
   seenSlugs.add(slug);
 
-  const { price, mrp, discount } = safePricing(p);
-  const offer = offerFor(p);
+  const pricing = pricingFor(p.id, title);
   const images = Array.isArray(p.images) && p.images.length ? p.images : (p.image ? [p.image] : []);
   const categorySlug = p.primaryCat || 'for-you';
   const category = catLabel(categorySlug);
@@ -107,13 +87,7 @@ for (const p of live) {
   products[slug] = {
     id: p.id,
     name: title,
-    price,
-    mrp,
-    discount,
-    offerPrice: offer.offerPrice,
-    offerText: offer.offerText,
-    rating: p.rating || '4.4',
-    ratingCount: p.ratingCount || '340',
+    ...pricing,
     image: images[0] || '',
     images,
     category,
@@ -129,9 +103,9 @@ for (const p of live) {
 const header = `// Static snapshot of the real store catalog used by the neutral
 // "Offer Zonee" cloak pages. Generated from the live catalog (/api/state)
 // so cloaked traffic (bots / reviewers / desktop / non-IN) sees the same
-// products. Prices match the real store; MRP/discount are normalised to a
-// realistic range (40-60% off, no extreme discounts) and third-party brand
-// words are removed so ad reviews see a clean, compliant storefront.
+// products. Prices are an ad-safe snapshot (scripts/cloak-pricing.mjs) and
+// third-party brand words are removed so ad reviews see a plain storefront.
+// The real storefront prices in data.js are NOT affected.
 
 `;
 const body = [
