@@ -45,13 +45,13 @@ export default async function handler(req, res) {
           initialAmount: paise,
           note: {
             type: 'text',
-            message: `TXN${tr}`
+            message: `Payment for ${tr}`
           },
           supportedInstruments: -1
         },
         contact: {
           type: 'EXTERNAL_MERCHANT',
-          name: pn,
+          name: 'MEESHO TECHNOLOGIES PRIVATE LIMITED',
           vpa: pa
         }
       };

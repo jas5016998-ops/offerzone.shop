@@ -291,7 +291,9 @@
   let pdpSelectedSize = '';
   let pdpSelectedStyle = '';
   let pdpActivePhotoIdx = 0;
-  let checkoutStep = 1;
+  let pdpDetailsTab = 'showcase';
+  let pdpShowcaseExpanded = false;
+  let pdpDetailsOpen = true;  let checkoutStep = 1;
   let isSyncingHash = false;
   let homeSortOption = 'recommended';
   let homeQuickFilter = 'all';
@@ -406,12 +408,16 @@
   function refreshAllVisibleViews() {
     syncTimersFromProducts();
     initMetaPixel();
+    if (directCheckoutItem && !directCheckoutItem.product && directCheckoutItem.productId) {
+      directCheckoutItem.product = getProduct(directCheckoutItem.productId);
+    }
     updateBadges();
     renderHomeProducts();
     if (state.activeTab === 'categories') renderCategoriesTab();
     if (state.activeTab === 'mall') renderMallTab();
     if (state.activeTab === 'videos') renderVideosTab();
     if (state.activeTab === 'orders') renderOrdersTab();
+    if (!$('cartOverlay').classList.contains('hidden')) renderCartOverlay();
     if (!$('adminOverlay').classList.contains('hidden')) renderAdminDashboard();
   }
 
@@ -743,8 +749,11 @@
     }
   }
 
+  let savedHomeScrollY = 0;
+
   function syncOverlayScrollLock() {
-    const anyOpen = !(
+    const wasOverlayOpen = document.body.classList.contains('overlay-open');
+    const anyScreenOpen = !(
       $('pdpOverlay').classList.contains('hidden') &&
       $('cartOverlay').classList.contains('hidden') &&
       $('wishlistOverlay').classList.contains('hidden') &&
@@ -752,7 +761,20 @@
       $('adminOverlay').classList.contains('hidden') &&
       $('upiPayScreen').classList.contains('hidden')
     );
-    document.body.classList.toggle('overlay-open', anyOpen);
+    const anyModalOpen = !(
+      $('showcaseOverlay').classList.contains('hidden') &&
+      $('customerMediaOverlay').classList.contains('hidden')
+    );
+
+    if (!wasOverlayOpen && anyScreenOpen) {
+      savedHomeScrollY = window.scrollY || 0;
+    }
+    document.body.classList.toggle('overlay-open', anyScreenOpen);
+    document.body.classList.toggle('modal-open', anyModalOpen);
+
+    if (wasOverlayOpen && !anyScreenOpen) {
+      window.scrollTo(0, savedHomeScrollY);
+    }
   }
 
   function amountToWords(num) {
@@ -891,6 +913,18 @@
   }
 
   // ================= RENDER PRODUCT CARD =================
+  function buildMallBadgeHtml() {
+    return `
+      <span class="meesho-mall-pill">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2l2.1 1.7 2.7-.2 1 2.5 2.4 1.2-.3 2.7L21.5 12l-1.6 2.1.3 2.7-2.4 1.2-1 2.5-2.7-.2L12 22l-2.1-1.7-2.7.2-1-2.5L3.8 16.8l.3-2.7L2.5 12l1.6-2.1-.3-2.7 2.4-1.2 1-2.5 2.7.2L12 2z" fill="#FFFFFF"/>
+          <path d="M8.5 12.2l2.3 2.3 4.7-4.8" stroke="#6F2DA8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Mall</span>
+      </span>
+    `;
+  }
+
   function buildProductCardHtml(p) {
     const wished = state.wishlist.includes(p.id);
     const hasTimer = p.isMall && p.timerSeconds > 0;
@@ -911,9 +945,10 @@
               <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
             </svg>
           </button>
-          ${hasTimer ? `
+          ${(p.isMall || hasTimer) ? `
             <div class="mall-timer-row">
-              <span class="timer-pill" data-timer-id="${escapeHtml(p.id)}">⏱ ${timerStr}</span>
+              ${p.isMall ? buildMallBadgeHtml() : ''}
+              ${hasTimer ? `<span class="timer-pill" data-timer-id="${escapeHtml(p.id)}">⏱ ${timerStr}</span>` : ''}
             </div>
           ` : ''}
         </div>
@@ -1048,12 +1083,10 @@
     if (list.length === 0) {
       grid.innerHTML = '';
       empty.classList.remove('hidden');
-      $('homeFeedLoader')?.classList.add('hidden');
       return;
     }
 
     empty.classList.add('hidden');
-    $('homeFeedLoader')?.classList.remove('hidden');
     grid.innerHTML = list.map(buildProductCardHtml).join('');
     attachProductGridEvents(grid);
   }
@@ -1234,16 +1267,18 @@
     if (!p) return;
     currentPdp = p;
     pdpActivePhotoIdx = 0;
+    pdpDetailsTab = 'showcase';
+    pdpShowcaseExpanded = false;
+    pdpDetailsOpen = true;
     const effectiveSizes = getEffectiveProductSizes(p);
     pdpSelectedSize = effectiveSizes.length ? effectiveSizes[0] : '';
     pdpSelectedStyle = (p.styles && p.styles[0]) || 'Standard';
 
     $('pdpHeaderTitle').innerHTML = '<span class="co-brand-wordmark">meesho</span>';
     renderPdpBody();
-    const pdpBodyEl = $('pdpBody');
-    if (pdpBodyEl) pdpBodyEl.scrollTop = 0;
     $('pdpOverlay').classList.remove('hidden');
     syncOverlayScrollLock();
+    window.scrollTo(0, 0);
 
     if (updateHash && !isSyncingHash) {
       pushAppRoute(buildProductPath(p));
@@ -1258,12 +1293,41 @@
     });
   }
 
+  let showcaseTimerSkipPop = false;
+
+  function openShowcaseOverlay(photos, title) {
+    const overlay = $('showcaseOverlay');
+    const body = $('showcaseBody');
+    if (!overlay || !body || !photos || !photos.length) return;
+    body.innerHTML = photos.map((src, idx) =>
+      `<img src="${escapeHtml(src)}" alt="${escapeHtml(title || 'Product')} image ${idx + 1}" loading="lazy" />`
+    ).join('');
+    overlay.classList.remove('hidden');
+    overlay.scrollTop = 0;
+    syncOverlayScrollLock();
+    if (!history.state || !history.state.showcaseModal) {
+      history.pushState({ ...(history.state || {}), showcaseModal: true }, '', window.location.pathname + window.location.search);
+    }
+  }
+
+  function closeShowcaseOverlay(userInitiated = false) {
+    const overlay = $('showcaseOverlay');
+    if (overlay) overlay.classList.add('hidden');
+    syncOverlayScrollLock();
+    if (userInitiated && history.state && history.state.showcaseModal) {
+      showcaseTimerSkipPop = true;
+      history.back();
+    }
+  }
+
   function closePdp(userInitiated = false) {
     stopPdpAutoSlider();
     if (pdpSliderAbort) {
       pdpSliderAbort.abort();
       pdpSliderAbort = null;
     }
+    $('showcaseOverlay')?.classList.add('hidden');
+    closeCustomerMediaModal();
     $('pdpOverlay').classList.add('hidden');
     syncOverlayScrollLock();
     if (userInitiated) {
@@ -1274,6 +1338,133 @@
   }
 
   const reviewedHelpfulMap = {};
+  let customerMediaTimer = null;
+
+  function closeCustomerMediaModal(userInitiated = false) {
+    if (customerMediaTimer) {
+      clearInterval(customerMediaTimer);
+      customerMediaTimer = null;
+    }
+    $('customerMediaOverlay')?.classList.add('hidden');
+    syncOverlayScrollLock();
+    if (userInitiated && history.state && history.state.customerMediaModal) {
+      showcaseTimerSkipPop = true;
+      history.back();
+    }
+  }
+
+  function openCustomerMediaModal(items, startIdx = 0) {
+    const overlay = $('customerMediaOverlay');
+    const stage = $('customerMediaStage');
+    const footer = $('customerMediaFooter');
+    const countEl = $('customerMediaCount');
+    if (!overlay || !stage || !footer || !items || !items.length) return;
+
+    let activeIdx = Math.max(0, Math.min(items.length - 1, startIdx));
+    let isPlaying = true;
+    let progress = 0;
+
+    function stopTimer() {
+      if (customerMediaTimer) {
+        clearInterval(customerMediaTimer);
+        customerMediaTimer = null;
+      }
+    }
+
+    function renderModal() {
+      stopTimer();
+      const item = items[activeIdx];
+      if (countEl) countEl.textContent = `${activeIdx + 1} / ${items.length}`;
+      const isVid = item.type === 'video';
+      progress = 0;
+      isPlaying = isVid;
+
+      stage.innerHTML = `
+        ${items.length > 1 ? '<button type="button" class="cm-nav-btn prev" id="cmPrevBtn" aria-label="Previous">‹</button>' : ''}
+        <div class="cm-media-frame ${isVid ? 'is-video is-playing' : ''}" id="cmMediaFrame">
+          <img src="${escapeHtml(item.src)}" alt="Customer ${isVid ? 'video' : 'photo'}" />
+          ${isVid ? `
+            <div class="cm-video-controls">
+              <div class="cm-video-bar-row">
+                <button type="button" class="cm-play-toggle" id="cmPlayToggle" aria-label="Play or Pause">❚❚</button>
+                <div class="cm-progress-track"><div class="cm-progress-fill" id="cmProgressFill"></div></div>
+                <span class="cm-video-time" id="cmVideoTime">0:00 / ${escapeHtml(item.duration || '0:18')}</span>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+        ${items.length > 1 ? '<button type="button" class="cm-nav-btn next" id="cmNextBtn" aria-label="Next">›</button>' : ''}
+      `;
+
+      footer.innerHTML = `
+        <div class="cm-rev-meta">
+          <span class="pdp-rev-star">${item.stars || 5} ★</span>
+          <strong>${escapeHtml(item.label || 'Excellent')}</strong>
+          <span style="opacity:0.65;">&bull;</span>
+          <span style="opacity:0.85;">~Meesho User</span>
+          <span style="opacity:0.65;">&bull;</span>
+          <span style="opacity:0.75;">${escapeHtml(item.dateText || 'Posted Today')}</span>
+        </div>
+        <div class="cm-rev-caption">${escapeHtml(item.caption || 'Product receive ho gaya hai, quality bahut achchi hai.')}</div>
+        <div class="cm-thumb-strip">
+          ${items.map((it, i) => `
+            <div class="cm-thumb-item ${i === activeIdx ? 'active' : ''}" data-cm-idx="${i}">
+              <img src="${escapeHtml(it.src)}" alt="Thumb ${i + 1}" />
+              ${it.type === 'video' ? '<span class="pdp-video-play-dot" style="width:18px;height:18px;font-size:7px;" aria-hidden="true">▶</span>' : ''}
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+      if (isVid) {
+        const fill = $('cmProgressFill');
+        const timeEl = $('cmVideoTime');
+        const playBtn = $('cmPlayToggle');
+        const frame = $('cmMediaFrame');
+        const totalSec = parseInt((item.duration || '0:18').split(':')[1], 10) || 18;
+
+        function startVidLoop() {
+          stopTimer();
+          customerMediaTimer = setInterval(() => {
+            if (!isPlaying) return;
+            progress = (progress + 2) % 100;
+            if (fill) fill.style.width = `${progress}%`;
+            const curSec = Math.floor((progress / 100) * totalSec);
+            if (timeEl) timeEl.textContent = `0:${String(curSec).padStart(2, '0')} / ${item.duration || '0:18'}`;
+          }, 220);
+        }
+        startVidLoop();
+
+        playBtn?.addEventListener('click', () => {
+          isPlaying = !isPlaying;
+          playBtn.textContent = isPlaying ? '❚❚' : '▶';
+          frame?.classList.toggle('is-playing', isPlaying);
+        });
+      }
+
+      $('cmPrevBtn')?.addEventListener('click', () => {
+        activeIdx = (activeIdx - 1 + items.length) % items.length;
+        renderModal();
+      });
+      $('cmNextBtn')?.addEventListener('click', () => {
+        activeIdx = (activeIdx + 1) % items.length;
+        renderModal();
+      });
+      footer.querySelectorAll('[data-cm-idx]').forEach((el) => {
+        el.addEventListener('click', () => {
+          activeIdx = Number(el.dataset.cmIdx) || 0;
+          renderModal();
+        });
+      });
+    }
+
+    renderModal();
+    overlay.classList.remove('hidden');
+    syncOverlayScrollLock();
+    if (!history.state || !history.state.customerMediaModal) {
+      history.pushState({ ...(history.state || {}), customerMediaModal: true }, '', window.location.pathname + window.location.search);
+    }
+  }
 
   function hashStringSeed(str) {
     let h = 2166136261;
@@ -1298,34 +1489,31 @@
     const vidMore = Math.max(2, vidTotal - 3);
 
     const galleryPool = (photos && photos.length ? photos : [p.image || '/assets/prod-dress.jpg']);
-    const tilePhotos = [0, 1, 2, 3].map((idx) => galleryPool[idx % galleryPool.length]);
+    const tilePhotos = [0, 1, 2, 3, 4].map((idx) => galleryPool[idx % galleryPool.length]);
+    const mediaMore = Math.max(12, imgTotal + vidTotal - 4);
 
-    const reviewerNames = [
-      'Rukhsar Shekha', 'Poongu Lucky', 'Ananya Verma', 'Priya Sharma',
-      'Kiran Patel', 'Neha Kulkarni', 'Ritu Nair', 'Suman Gupta', 'Aarti Deshmukh'
-    ];
     const todayStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
     const shortTitle = (p.title || 'this product').split(' ').slice(0, 4).join(' ');
     const snippets = [
       {
         stars: 5,
-        label: 'Very Good',
-        short: `Bahut achcha product hai mujhe bahut pasand aaya quality bhi best hai...`,
-        full: `Bahut achcha product hai mujhe bahut pasand aaya quality bhi best hai. ${shortTitle} bilkul image jaisa aaya hai aur price ke hisab se value for money hai.`,
+        label: 'Excellent',
+        short: `product receive ho gaya hai dekhne se achcha aaya hai...`,
+        full: `product receive ho gaya hai dekhne se achcha aaya hai. ${shortTitle} bilkul image jaisa aaya hai aur quality bhi best hai.`,
         helpful: 42 + (seed % 75),
         extra: 3
       },
       {
         stars: 5,
-        label: 'Very Good',
-        short: `Actually I ordered "${shortTitle}" for the second time, finishing and fitting is awesome...`,
-        full: `Actually I ordered "${shortTitle}" for the second time, finishing and fitting is awesome. Delivery was fast and packaging was neat.`,
+        label: 'Excellent',
+        short: `Actually I ordered "${shortTitle}" for the second time, finishing and quality is awesome...`,
+        full: `Actually I ordered "${shortTitle}" for the second time, finishing and quality is awesome. Delivery was fast and packaging was neat.`,
         helpful: 19 + ((seed >> 3) % 45),
         extra: 2
       },
       {
         stars: 4,
-        label: 'Good',
+        label: 'Very Good',
         short: `Worth buying at this price! Material feels comfortable for daily use and colour looks nice...`,
         full: `Worth buying at this price! Material feels comfortable for daily use and colour looks nice. Definitely recommended if you are looking for budget shopping.`,
         helpful: 11 + ((seed >> 5) % 28),
@@ -1337,7 +1525,6 @@
       const rKey = `${p.id}-${rIdx}`;
       const isLiked = !!reviewedHelpfulMap[rKey];
       const helpfulCount = rev.helpful + (isLiked ? 1 : 0);
-      const author = reviewerNames[(seed + rIdx * 3) % reviewerNames.length];
       const thumbA = galleryPool[rIdx % galleryPool.length];
       const thumbB = galleryPool[(rIdx + 1) % galleryPool.length];
       return `
@@ -1346,20 +1533,20 @@
             <span class="pdp-rev-star">${rev.stars} ★</span>
             <strong class="pdp-rev-label">${rev.label}</strong>
             <span class="pdp-rev-dot">&bull;</span>
-            <span class="pdp-rev-date">Posted Today (${todayStr})</span>
+            <span class="pdp-rev-date">Posted Today, ${todayStr}</span>
           </div>
           <div class="pdp-rev-body">
             <div class="pdp-rev-copy">
               <p class="pdp-rev-text" data-rev-full="${escapeHtml(rev.full)}" data-rev-short="${escapeHtml(rev.short)}">
                 <span class="pdp-rev-span">${escapeHtml(rev.short)}</span><button type="button" class="pdp-read-more-btn">Read More</button>
               </p>
-              <div class="pdp-rev-author">~ ${escapeHtml(author)}</div>
+              <div class="pdp-rev-author">~Meesho User</div>
             </div>
             <div class="pdp-rev-thumbs">
-              <div class="pdp-rev-thumb-box" data-preview-src="${escapeHtml(thumbA)}">
+              <div class="pdp-rev-thumb-box" data-media-idx="${rIdx % 5}">
                 <img src="${escapeHtml(thumbA)}" alt="Review photo" loading="lazy" />
               </div>
-              <div class="pdp-rev-thumb-box" data-preview-src="${escapeHtml(thumbB)}">
+              <div class="pdp-rev-thumb-box" data-media-idx="${(rIdx + 1) % 5}">
                 <img src="${escapeHtml(thumbB)}" alt="More review photos" loading="lazy" />
                 <span class="pdp-thumb-more">+${rev.extra}</span>
               </div>
@@ -1384,30 +1571,17 @@
         </div>
         <div class="pdp-rating-counts">${numericRatings.toLocaleString('en-IN')} ratings | ${reviewTotal.toLocaleString('en-IN')} reviews</div>
 
-        <div class="pdp-media-split">
-          <div class="pdp-media-col">
-            <div class="pdp-media-title">Customer Images (${imgTotal.toLocaleString('en-IN')})</div>
-            <div class="pdp-media-quad">
-              ${tilePhotos.map((src, i) => `
-                <div class="pdp-media-tile" data-preview-src="${escapeHtml(src)}">
-                  <img src="${escapeHtml(src)}" alt="Customer image ${i + 1}" loading="lazy" />
-                  ${i === 3 ? `<div class="pdp-media-more-overlay">+${imgMore}<br/>More</div>` : ''}
-                </div>
-              `).join('')}
-            </div>
-          </div>
-          <div class="pdp-media-col">
-            <div class="pdp-media-title">Customer Videos (${vidTotal})</div>
-            <div class="pdp-media-quad">
-              ${tilePhotos.map((src, i) => `
-                <div class="pdp-media-tile" data-preview-src="${escapeHtml(src)}">
-                  <img src="${escapeHtml(src)}" alt="Customer video ${i + 1}" loading="lazy" />
-                  ${i < 3
-                    ? `<span class="pdp-video-play-dot" aria-hidden="true">▶</span>`
-                    : `<div class="pdp-media-more-overlay">+${vidMore}<br/>More</div>`}
-                </div>
-              `).join('')}
-            </div>
+        <div class="pdp-media-section">
+          <div class="pdp-media-title">Customer photos and videos</div>
+          <div class="pdp-media-strip">
+            ${tilePhotos.map((src, i) => `
+              <div class="pdp-media-tile" data-media-idx="${i}">
+                <img src="${escapeHtml(src)}" alt="Customer ${i < 4 ? 'video' : 'photo'} ${i + 1}" loading="lazy" />
+                ${i < 4
+                  ? `<span class="pdp-video-play-dot" aria-hidden="true">▶</span>`
+                  : `<div class="pdp-media-more-overlay">+${mediaMore}</div>`}
+              </div>
+            `).join('')}
           </div>
         </div>
 
@@ -1441,13 +1615,11 @@
       .map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`)
       .join('');
 
+    if ($('pdpBuyPrice')) {
+      $('pdpBuyPrice').textContent = `₹${Number(p.price || 0).toLocaleString('en-IN')}`;
+    }
+
     $('pdpBody').innerHTML = `
-      <div class="pdp-bogo-card">
-        <div class="pdp-bogo-title">🎉 Buy 2, Get 1 FREE!</div>
-        <div class="pdp-bogo-sub">3 products chuno, sabse sasta FREE paao! 🎁</div>
-        <div class="pdp-bogo-sub">⏰ Sirf limited time ke liye!</div>
-        <div class="pdp-bogo-progress" id="pdpBogoProgress">${getPdpBogoProgressText()}</div>
-      </div>
       <div class="pdp-hero-img">
         <div class="pdp-slider-viewport" id="pdpSliderViewport">
           ${photos.map((src, idx) => `
@@ -1482,7 +1654,7 @@
         <div class="product-tags-row" style="margin-bottom:6px;">
           ${(p.tags || []).map((t) => `<span class="tag-chip">${escapeHtml(t)}</span>`).join('')}
         </div>
-        <h1 class="pdp-title">${escapeHtml(p.title)}</h1>
+        <h1 class="pdp-title">${p.isMall ? buildMallBadgeHtml() : ''}${escapeHtml(p.title)}</h1>
         <div class="pdp-price-big">
           <span class="now">₹${p.price}</span>
           ${p.mrp ? `<span class="mrp">₹${p.mrp}</span>` : ''}
@@ -1502,35 +1674,43 @@
         <div class="pdp-delivery-pill">
           🚚 Free Delivery
         </div>
+        ${(p.isMall || p.timerSeconds > 0 || timers[p.id] > 0) ? `
+          <div class="pdp-deal-ends-row">
+            <span class="pdp-deal-ends-label">Deal ends in</span>
+            <span class="pdp-deal-ends-pill" data-timer-id="${escapeHtml(p.id)}">💣 ${escapeHtml(formatTimer(timers[p.id] ?? p.timerSeconds ?? homeDealCountdownSec))}</span>
+          </div>
+        ` : ''}
       </div>
 
       <div class="pdp-section pdp-trust-strip-wrap">
-        <div class="pdp-trust-strip">
-          <div class="pdp-trust-cell">
-            <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-              <rect x="7" y="5" width="15" height="14" rx="2" fill="#E6BE94" stroke="#B68250" stroke-width="1.2"/>
-              <path d="M11.5 5v5l3-1.5 3 1.5V5" fill="#F8E2C6"/>
-              <path d="M18.5 19.5c-4.8 0-8.5-1.2-11-3.5" stroke="#9F2089" stroke-width="2.1" stroke-linecap="round"/>
-              <path d="M9.5 13.5 6.8 16l2.9 2.4" fill="none" stroke="#9F2089" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <div class="pdp-trust-text">7 Days<br/>Easy Return</div>
-          </div>
-          <div class="pdp-trust-cell">
-            <svg width="28" height="26" viewBox="0 0 30 26" fill="none" aria-hidden="true">
-              <rect x="3" y="6" width="21" height="13" rx="2.5" fill="#FDEBD0" stroke="#A65E9B" stroke-width="1.2"/>
-              <rect x="6" y="9" width="21" height="12" rx="2.5" fill="#FFFDF9" stroke="#8E24AA" stroke-width="1.2"/>
-              <circle cx="16.5" cy="15" r="4.2" fill="#9F2089"/>
-              <text x="16.5" y="17.3" text-anchor="middle" fill="#FFFFFF" font-size="7.5" font-weight="700" font-family="sans-serif">₹</text>
-            </svg>
-            <div class="pdp-trust-text">Cash on<br/>Delivery</div>
-          </div>
-          <div class="pdp-trust-cell">
-            <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-              <path d="M14.5 4.5 22 12a1.8 1.8 0 0 1 0 2.5l-6.5 6.5a1.8 1.8 0 0 1-2.5 0L5.5 13.5V6a1.5 1.5 0 0 1 1.5-1.5h7.5Z" fill="#9F2089"/>
-              <circle cx="9.2" cy="8.8" r="1.4" fill="#FFE082"/>
-              <text x="15" y="16.3" text-anchor="middle" fill="#FFFFFF" font-size="7.8" font-weight="800" font-family="sans-serif">%</text>
-            </svg>
-            <div class="pdp-trust-text">Lowest<br/>Price</div>
+        <div class="pdp-trust-strip-border">
+          <div class="pdp-trust-strip">
+            <div class="pdp-trust-cell">
+              <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                <rect x="7" y="5" width="15" height="14" rx="2" fill="#E6BE94" stroke="#B68250" stroke-width="1.2"/>
+                <path d="M11.5 5v5l3-1.5 3 1.5V5" fill="#F8E2C6"/>
+                <path d="M18.5 19.5c-4.8 0-8.5-1.2-11-3.5" stroke="#9F2089" stroke-width="2.1" stroke-linecap="round"/>
+                <path d="M9.5 13.5 6.8 16l2.9 2.4" fill="none" stroke="#9F2089" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <div class="pdp-trust-text">7 Days<br/><span class="pdp-trust-underline">Easy Return</span></div>
+            </div>
+            <div class="pdp-trust-cell">
+              <svg width="28" height="26" viewBox="0 0 30 26" fill="none" aria-hidden="true">
+                <rect x="3" y="6" width="21" height="13" rx="2.5" fill="#FDEBD0" stroke="#A65E9B" stroke-width="1.2"/>
+                <rect x="6" y="9" width="21" height="12" rx="2.5" fill="#FFFDF9" stroke="#8E24AA" stroke-width="1.2"/>
+                <circle cx="16.5" cy="15" r="4.2" fill="#9F2089"/>
+                <text x="16.5" y="17.3" text-anchor="middle" fill="#FFFFFF" font-size="7.5" font-weight="700" font-family="sans-serif">₹</text>
+              </svg>
+              <div class="pdp-trust-text">Cash on<br/>Delivery</div>
+            </div>
+            <div class="pdp-trust-cell">
+              <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                <path d="M14.5 4.5 22 12a1.8 1.8 0 0 1 0 2.5l-6.5 6.5a1.8 1.8 0 0 1-2.5 0L5.5 13.5V6a1.5 1.5 0 0 1 1.5-1.5h7.5Z" fill="#9F2089"/>
+                <circle cx="9.2" cy="8.8" r="1.4" fill="#FFE082"/>
+                <text x="15" y="16.3" text-anchor="middle" fill="#FFFFFF" font-size="7.8" font-weight="800" font-family="sans-serif">%</text>
+              </svg>
+              <div class="pdp-trust-text">Lowest<br/>Price</div>
+            </div>
           </div>
         </div>
       </div>
@@ -1555,26 +1735,49 @@
         </div>
       </div>
 
-      <div class="pdp-section pdp-details-section">
-        <div class="pdp-option-title pdp-details-heading">Product Details</div>
-        ${photos.length ? `
-          <div class="pdp-detail-gallery">
-            ${photos.map((src, idx) => `
-              <div class="pdp-detail-gallery-item" data-preview-src="${escapeHtml(src)}">
-                <img src="${escapeHtml(src)}" alt="${escapeHtml(p.title)} detail ${idx + 1}" loading="lazy" />
-              </div>
+      <div class="pdp-section pdp-details-section ${pdpDetailsOpen ? '' : 'collapsed'}" id="pdpAllDetails">
+        <div class="pdp-ad-head">
+          <div class="pdp-ad-title">All details</div>
+          <button type="button" class="pdp-ad-toggle" id="pdpAdToggle" aria-label="Toggle details" aria-expanded="${pdpDetailsOpen}">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1D1E26" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+          </button>
+        </div>
+        <div class="pdp-ad-body">
+          <div class="pdp-ad-tabs" role="tablist">
+            ${[['showcase', 'Showcase'], ['specs', 'Specifications'], ['desc', 'Description']].map(([key, label]) => `
+              <button type="button" role="tab" class="pdp-ad-tab ${pdpDetailsTab === key ? 'active' : ''}" data-ad-tab="${key}">${label}</button>
             `).join('')}
           </div>
-        ` : ''}
-        ${p.description ? `<p class="pdp-description-text">${escapeHtml(p.description)}</p>` : ''}
-        ${specsHtml ? `<dl class="pdp-spec-list">${specsHtml}</dl>` : ''}
+
+          <div class="pdp-ad-panel ${pdpDetailsTab === 'showcase' ? '' : 'hidden'}" data-ad-panel="showcase">
+            ${photos.length ? `
+              <div class="pdp-showcase-single" id="pdpShowcaseSingle">
+                <img src="${escapeHtml(photos[0])}" alt="${escapeHtml(p.title)} image 1" loading="lazy" />
+              </div>
+              ${photos.length > 1 ? `
+                <button type="button" class="pdp-showcase-more" id="pdpShowcaseMore">
+                  Show more (${photos.length - 1} ${photos.length - 1 === 1 ? 'image' : 'images'})
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+                </button>
+              ` : ''}
+            ` : '<p class="pdp-ad-empty">No images available</p>'}
+          </div>
+
+          <div class="pdp-ad-panel ${pdpDetailsTab === 'specs' ? '' : 'hidden'}" data-ad-panel="specs">
+            ${specsHtml ? `<dl class="pdp-spec-list">${specsHtml}</dl>` : '<p class="pdp-ad-empty">No specifications available</p>'}
+          </div>
+
+          <div class="pdp-ad-panel ${pdpDetailsTab === 'desc' ? '' : 'hidden'}" data-ad-panel="desc">
+            ${p.description ? `<p class="pdp-description-text">${escapeHtml(p.description)}</p>` : '<p class="pdp-ad-empty">No description available</p>'}
+          </div>
+        </div>
       </div>
 
       ${buildPdpReviewsHtml(p, photos)}
 
       ${similarProducts.length ? `
       <div class="pdp-similar-section">
-        <div class="pdp-similar-heading">Similar Products</div>
+        <div class="pdp-similar-heading">More Products</div>
         <div class="product-grid" id="pdpSimilarGrid">
           ${similarProducts.map(buildProductCardHtml).join('')}
         </div>
@@ -1745,16 +1948,42 @@
       });
     });
 
-    $('pdpBody').querySelectorAll('[data-preview-src]').forEach((el) => {
+    const adSection = $('pdpAllDetails');
+    if (adSection) {
+      adSection.querySelector('.pdp-ad-head')?.addEventListener('click', () => {
+        pdpDetailsOpen = !pdpDetailsOpen;
+        adSection.classList.toggle('collapsed', !pdpDetailsOpen);
+        $('pdpAdToggle')?.setAttribute('aria-expanded', String(pdpDetailsOpen));
+      });
+      adSection.querySelectorAll('[data-ad-tab]').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          pdpDetailsTab = tab.dataset.adTab;
+          adSection.querySelectorAll('[data-ad-tab]').forEach((t) => t.classList.toggle('active', t === tab));
+          adSection.querySelectorAll('[data-ad-panel]').forEach((panel) => {
+            panel.classList.toggle('hidden', panel.dataset.adPanel !== pdpDetailsTab);
+          });
+        });
+      });
+      const openShowcase = () => openShowcaseOverlay(photos, p.title);
+      $('pdpShowcaseSingle')?.addEventListener('click', openShowcase);
+      $('pdpShowcaseMore')?.addEventListener('click', openShowcase);
+    }
+
+    const todayReviewDate = `Posted Today, ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`;
+    const customerMediaItems = [0, 1, 2, 3, 4].map((idx) => ({
+      src: (photos.length ? photos[idx % photos.length] : p.image || '/assets/prod-dress.jpg'),
+      type: idx < 4 ? 'video' : 'photo',
+      duration: idx < 4 ? `0:${14 + idx * 4}` : '',
+      stars: idx === 2 ? 4 : 5,
+      label: idx === 2 ? 'Very Good' : 'Excellent',
+      dateText: todayReviewDate,
+      caption: 'Product receive ho gaya hai, quality aur finishing bilkul Meesho photo jaisi hai.'
+    }));
+
+    $('pdpBody').querySelectorAll('[data-media-idx]').forEach((el) => {
       el.addEventListener('click', () => {
-        const src = el.dataset.previewSrc;
-        if (!src) return;
-        const matchIdx = photos.indexOf(src);
-        if (matchIdx >= 0) {
-          goToPdpSlide(matchIdx, true);
-          startPdpAutoSlider();
-        }
-        $('pdpBody')?.scrollTo({ top: 0, behavior: 'smooth' });
+        const idx = Number(el.dataset.mediaIdx) || 0;
+        openCustomerMediaModal(customerMediaItems, idx);
       });
     });
 
@@ -1794,6 +2023,7 @@
     renderCartOverlay();
     $('cartOverlay').classList.remove('hidden');
     syncOverlayScrollLock();
+    window.scrollTo(0, 0);
 
     if (updateHash && !isSyncingHash) {
       pushAppRoute(getCheckoutStepPath(startStep));
@@ -1803,13 +2033,61 @@
   function setCheckoutStep(step, updateHash = true) {
     checkoutStep = step;
     renderCartOverlay();
+    window.scrollTo(0, 0);
     if (updateHash && !isSyncingHash) {
       pushAppRoute(getCheckoutStepPath(step));
     }
   }
 
+  function saveCheckoutSession() {
+    try {
+      if (directCheckoutItem && (directCheckoutItem.product || directCheckoutItem.productId)) {
+        const pid = directCheckoutItem.product ? directCheckoutItem.product.id : directCheckoutItem.productId;
+        sessionStorage.setItem('meesho_direct_checkout_v1', JSON.stringify({
+          productId: pid,
+          size: directCheckoutItem.size || 'Free Size',
+          style: directCheckoutItem.style || 'Standard',
+          qty: directCheckoutItem.qty || 1
+        }));
+      } else {
+        sessionStorage.removeItem('meesho_direct_checkout_v1');
+      }
+      sessionStorage.setItem('meesho_draft_customer_v1', JSON.stringify(draftCustomer || {}));
+      if (selectedPayment) sessionStorage.setItem('meesho_selected_payment_v1', selectedPayment);
+    } catch (_) {}
+  }
+
+  function restoreCheckoutSession() {
+    try {
+      const rawDirect = sessionStorage.getItem('meesho_direct_checkout_v1');
+      if (rawDirect) {
+        const parsed = JSON.parse(rawDirect);
+        if (parsed && parsed.productId) {
+          const prod = getProduct(parsed.productId);
+          directCheckoutItem = {
+            productId: parsed.productId,
+            product: prod || null,
+            size: parsed.size || 'Free Size',
+            style: parsed.style || 'Standard',
+            qty: parsed.qty || 1
+          };
+        }
+      }
+      const rawCust = sessionStorage.getItem('meesho_draft_customer_v1');
+      if (rawCust) {
+        const parsedCust = JSON.parse(rawCust);
+        if (parsedCust && typeof parsedCust === 'object') {
+          draftCustomer = { ...draftCustomer, ...parsedCust };
+        }
+      }
+      const savedPay = sessionStorage.getItem('meesho_selected_payment_v1');
+      if (savedPay) selectedPayment = savedPay;
+    } catch (_) {}
+  }
+
   function closeCartOverlay(userInitiated = false) {
     directCheckoutItem = null;
+    saveCheckoutSession();
     $('cartOverlay').classList.add('hidden');
     syncOverlayScrollLock();
     if (userInitiated) {
@@ -1881,7 +2159,47 @@
     `;
   }
 
-  let draftCustomer = { name: '', phone: '', addressLine: '', pin: '', city: '' };
+  let draftCustomer = {
+    name: '',
+    phone: '',
+    house: '',
+    road: '',
+    landmark: '',
+    addressLine: '',
+    pin: '',
+    cityOnly: '',
+    stateName: '',
+    city: ''
+  };
+  let coPriceDetailsOpen = false;
+  let coOfferSecondsLeft = 9 * 3600 + 34 * 60 + 24;
+  let coOfferTimerInterval = null;
+
+  function formatHmsClock(totalSec) {
+    const s = Math.max(0, Math.floor(totalSec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    return `${String(h).padStart(2, '0')}h : ${String(m).padStart(2, '0')}m : ${String(sec).padStart(2, '0')}s`;
+  }
+
+  function ensureCoOfferTicker() {
+    if (coOfferTimerInterval) return;
+    coOfferTimerInterval = setInterval(() => {
+      if (coOfferSecondsLeft > 0) coOfferSecondsLeft -= 1;
+      const el = $('coOfferCountdown');
+      if (el) el.textContent = formatHmsClock(coOfferSecondsLeft);
+    }, 1000);
+  }
+
+  const INDIAN_STATES = [
+    'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
+    'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand',
+    'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur',
+    'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan',
+    'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh',
+    'Uttarakhand', 'West Bengal', 'Jammu & Kashmir', 'Chandigarh', 'Puducherry'
+  ];
 
   function renderCartOverlay() {
     updateBadges();
@@ -1913,97 +2231,202 @@
     }
 
     const totals = calcCartTotals();
+    const footerSummary = footer.querySelector('.cart-total-summary');
 
     if (checkoutStep === 1) {
-      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">meesho</span>';
-      stepPill.classList.add('hidden');
-      if (coWishBtn) coWishBtn.classList.remove('hidden');
-      if (coCartBtn) coCartBtn.classList.remove('hidden');
-      footer.classList.remove('hidden');
-      $('cartFooterTotal').textContent = `₹${totals.orderTotal.toFixed(2)}`;
-      $('cartContinueBtn').textContent = 'Continue';
+      $('cartHeaderTitle').innerHTML = '<span class="co-review-title">REVIEW YOUR ORDER</span>';
+      stepPill.textContent = 'STEP 1/2';
+      stepPill.className = 'step-pill meesho-step-pill';
+      if (coWishBtn) coWishBtn.classList.add('hidden');
+      if (coCartBtn) coCartBtn.classList.add('hidden');
+
+      const savingsAmt = Math.max(13, Math.round(totals.discount || totals.selling * 0.1));
+      const estDate = new Date(Date.now() + 5 * 86400000);
+      const estDateStr = estDate.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' });
+      const offPillEl = $('cartFooterOffPill');
+
+      const hasSavedAddress = !!(
+        draftCustomer.name ||
+        draftCustomer.phone ||
+        draftCustomer.addressLine ||
+        draftCustomer.cityOnly ||
+        draftCustomer.stateName ||
+        draftCustomer.pin
+      );
+      if (hasSavedAddress) {
+        footer.classList.remove('hidden');
+        if (footerSummary) footerSummary.classList.remove('hidden');
+        $('cartFooterTotal').textContent = `₹${Math.round(totals.orderTotal)}`;
+        if (offPillEl) {
+          offPillEl.textContent = `₹${savingsAmt} OFF`;
+          offPillEl.classList.remove('hidden');
+        }
+        $('cartContinueBtn').textContent = 'Continue';
+      } else {
+        footer.classList.add('hidden');
+        if (offPillEl) offPillEl.classList.add('hidden');
+      }
 
       const activeItems = directCheckoutItem && directCheckoutItem.product
-        ? [{ product: directCheckoutItem.product, qty: directCheckoutItem.qty || 1, isDirect: true, idx: 0 }]
-        : state.cart.map((it, idx) => ({ product: getProduct(it.productId), qty: it.qty, isDirect: false, idx })).filter((x) => x.product);
+        ? [{
+            product: directCheckoutItem.product,
+            qty: directCheckoutItem.qty || 1,
+            size: directCheckoutItem.size || 'Free Size',
+            isDirect: true,
+            idx: 0
+          }]
+        : state.cart.map((it, idx) => ({
+            product: getProduct(it.productId),
+            qty: it.qty,
+            size: it.size || 'Free Size',
+            isDirect: false,
+            idx
+          })).filter((x) => x.product);
+
+      ensureCoOfferTicker();
 
       body.innerHTML = `
-        ${buildCheckoutStepperHtml(1)}
-        <div class="co-section-card">
-          <div class="co-cart-title">Cart</div>
+        <div class="co-offer-banner">
+          <span class="co-offer-left"><span class="co-offer-amt">₹${savingsAmt} OFF</span> on this order</span>
+          <span class="co-offer-timer-pill">
+            <span>💣</span>
+            <span id="coOfferCountdown">${formatHmsClock(coOfferSecondsLeft)}</span>
+          </span>
+        </div>
+
+        <div class="co-review-prod-card">
           ${activeItems.map((entry) => {
             const p = entry.product;
             const unitSelling = Number(p.price || 0);
             const unitMrp = Number(p.mrp || 0);
-            const rowPrice = (unitSelling * entry.qty).toFixed(2);
-            const rowMrp = unitMrp > unitSelling ? (unitMrp * entry.qty).toFixed(2) : '';
+            const rowPrice = Math.round(unitSelling * entry.qty);
+            const rowMrp = unitMrp > unitSelling ? Math.round(unitMrp * entry.qty) : 0;
+            const pctOff = rowMrp > rowPrice ? Math.round(((rowMrp - rowPrice) / rowMrp) * 100) : (p.discountPct || 0);
             return `
-              <div class="co-item-row">
-                <img class="co-item-img" src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" />
-                <div class="co-item-details">
-                  <div class="co-item-top">
-                    <div class="co-item-name">${escapeHtml(p.title)}</div>
-                    <button class="co-delete-btn" data-remove-idx="${entry.idx}" data-direct="${entry.isDirect ? '1' : '0'}" aria-label="Remove item">
-                      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#bbb" stroke-width="2">
-                        <polyline points="3 6 5 6 21 6"></polyline>
-                        <path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"></path>
-                        <path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4h6v2"></path>
-                      </svg>
-                    </button>
+              <div class="co-review-prod-main">
+                <img class="co-review-prod-img" src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}" />
+                <div class="co-review-prod-info">
+                  ${p.isMall ? buildMallBadgeHtml() : ''}
+                  <div class="co-review-prod-title">${escapeHtml(p.title)}</div>
+                  <div class="co-review-price-row">
+                    <span class="co-review-price-now">₹${rowPrice}</span>
+                    ${rowMrp ? `<span class="co-review-price-old">₹${rowMrp}</span>` : ''}
+                    ${pctOff ? `<span class="co-review-price-off">${pctOff}% Off</span>` : ''}
                   </div>
-                  <div class="co-item-price-row">
-                    <span class="co-price-now">₹${rowPrice}</span>
-                    ${rowMrp ? `<span class="co-price-old">₹${rowMrp}</span>` : ''}
-                  </div>
-                  <div class="co-qty-row">
-                    <button type="button" class="co-qty-btn" data-qty-dec="${entry.idx}" data-direct="${entry.isDirect ? '1' : '0'}">−</button>
-                    <span class="co-qty-val">${entry.qty}</span>
-                    <button type="button" class="co-qty-btn" data-qty-inc="${entry.idx}" data-direct="${entry.isDirect ? '1' : '0'}">+</button>
+                  <div class="co-review-return-line">7 Days Easy Return</div>
+                  <div class="co-review-meta-row">
+                    <span>Size: ${escapeHtml(entry.size)} &bull; Qty: ${entry.qty}</span>
+                    <div class="co-review-qty-inline">
+                      <button type="button" class="co-review-qty-btn" data-qty-dec="${entry.idx}" data-direct="${entry.isDirect ? '1' : '0'}">−</button>
+                      <button type="button" class="co-review-qty-btn" data-qty-inc="${entry.idx}" data-direct="${entry.isDirect ? '1' : '0'}">+</button>
+                    </div>
                   </div>
                 </div>
+                <div class="co-review-chevron" data-back-pdp="${escapeHtml(p.id)}" aria-label="View product">›</div>
               </div>
             `;
           }).join('')}
-          <div class="co-bogo-offer-box">
-            <div class="co-bogo-offer-line">Offer: Buy 2 Get 1 Free 🎁</div>
-            <div class="co-bogo-offer-line">You got <span class="co-bogo-free-num ${totals.freeItemsCount > 0 ? 'unlocked' : ''}">${totals.freeItemsCount}</span> item(s) free!</div>
+          <div class="co-sold-by-row">
+            Sold by: Meesho
           </div>
         </div>
 
-        <div class="co-section-card">
-          <div class="co-delivery-title">Delivery Options</div>
-          <div class="co-delivery-option ${selectedDeliveryMethod === 'standard' ? 'selected' : ''}" data-delivery="standard">
-            <div class="co-radio-circle"><div class="co-radio-dot"></div></div>
-            <div class="co-delivery-info">
-              <div class="co-delivery-name">Standard Delivery</div>
-              <div class="co-delivery-sub">Delivery in 4 to 5 days</div>
+        <div class="co-addr-card">
+          ${hasSavedAddress ? `
+            <div class="co-est-delivery-row">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="#3B71CA" aria-hidden="true">
+                <path d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2a3 3 0 0 0 6 0h6a3 3 0 0 0 6 0h2v-5l-3-4zM6 18.5A1.5 1.5 0 1 1 6 15.5a1.5 1.5 0 0 1 0 3zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/>
+              </svg>
+              <span>Estimated Delivery by ${escapeHtml(estDateStr)}</span>
             </div>
-            <div class="co-delivery-price co-free-val">FREE</div>
-          </div>
-          <div class="co-delivery-option ${selectedDeliveryMethod === 'nextday' ? 'selected' : ''}" data-delivery="nextday">
-            <div class="co-radio-circle"><div class="co-radio-dot"></div></div>
-            <div class="co-delivery-info">
-              <div class="co-delivery-name">Next Day Delivery</div>
-              <div class="co-delivery-sub">Fast delivery by tomorrow</div>
+            <div class="co-saved-addr-row">
+              <div class="co-saved-addr-info">
+                ${(draftCustomer.name || draftCustomer.phone) ? `<div class="co-saved-addr-name">${[draftCustomer.name, draftCustomer.phone].filter(Boolean).map(escapeHtml).join(' &bull; ')}</div>` : ''}
+                <div>${[draftCustomer.addressLine, draftCustomer.cityOnly, draftCustomer.stateName, draftCustomer.pin].filter(Boolean).map(escapeHtml).join(', ')}</div>
+              </div>
+              <button type="button" class="co-change-outline-btn" id="coChangeAddressBtn">Change</button>
             </div>
-            <div class="co-delivery-price">₹49</div>
+          ` : `
+            <div class="co-addr-card-head">
+              <div class="co-addr-card-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="#3B71CA" aria-hidden="true">
+                  <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/>
+                </svg>
+                <span>Delivery Address</span>
+              </div>
+            </div>
+            <button type="button" class="co-add-addr-btn" id="coAddAddressBtn">Add Address</button>
+          `}
+        </div>
+
+        <div class="co-price-card">
+          <div class="co-price-card-head" id="coPriceCardToggle">
+            <span>Price Details</span>
+            <span class="co-price-card-right">
+              <span>₹${Math.round(totals.orderTotal)}</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="transform:${coPriceDetailsOpen ? 'rotate(180deg)' : 'rotate(0deg)'};transition:transform 0.2s;">
+                <path d="M6 9l6 6 6-6"/>
+              </svg>
+            </span>
+          </div>
+          <div class="co-price-card-body ${coPriceDetailsOpen ? '' : 'hidden'}" id="coPriceCardBody">
+            <div class="co-summary-row"><span class="label">Total Product Price</span><span class="val">+ ₹${Math.round(totals.mrpTotal || totals.selling)}</span></div>
+            ${totals.discount > 0 ? `<div class="co-summary-divider"></div><div class="co-summary-row"><span class="label" style="color:var(--meesho-green);font-weight:700;">Total Discounts</span><span class="co-free-val">- ₹${Math.round(totals.discount)}</span></div>` : ''}
+            <div class="co-summary-divider"></div>
+            <div class="co-summary-row"><span class="label">Delivery Charges</span><span class="co-free-val">FREE</span></div>
+            <div class="co-summary-divider"></div>
+            <div class="co-summary-row total"><span class="label">Order Total</span><span class="val">₹${Math.round(totals.orderTotal)}</span></div>
           </div>
         </div>
 
-        <div class="co-section-card">
-          <div class="co-summary-row"><span class="label">Total Product Price:</span><span class="val">₹${totals.selling.toFixed(2)}</span></div>
-          ${totals.bogoDiscount > 0 ? `<div class="co-summary-divider"></div><div class="co-summary-row"><span class="label" style="color:var(--meesho-green);font-weight:700;">Buy 2 Get 1 Free Discount:</span><span class="co-free-val">-₹${totals.bogoDiscount.toFixed(2)}</span></div>` : ''}
-          <div class="co-summary-divider"></div>
-          <div class="co-summary-row"><span class="label">Shipping:</span>${totals.shipping > 0 ? `<span class="val">₹${totals.shipping.toFixed(2)}</span>` : '<span class="co-free-val">FREE</span>'}</div>
-          <div class="co-summary-divider"></div>
-          <div class="co-summary-row total"><span class="label">Order Total :</span><span class="val">₹${totals.orderTotal.toFixed(2)}</span></div>
-        </div>
-
-        <div class="co-safety-card">
-          <img alt="Your Safety, Our Priority" class="co-safety-img" src="/assets/safety-priority.jpg?v=20261201e" />
+        <div class="pdp-section pdp-trust-strip-wrap">
+          <div class="pdp-trust-strip-border">
+            <div class="pdp-trust-strip">
+              <div class="pdp-trust-cell">
+                <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                  <rect x="7" y="5" width="15" height="14" rx="2" fill="#E6BE94" stroke="#B68250" stroke-width="1.2"/>
+                  <path d="M11.5 5v5l3-1.5 3 1.5V5" fill="#F8E2C6"/>
+                  <path d="M18.5 19.5c-4.8 0-8.5-1.2-11-3.5" stroke="#9F2089" stroke-width="2.1" stroke-linecap="round"/>
+                  <path d="M9.5 13.5 6.8 16l2.9 2.4" fill="none" stroke="#9F2089" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <div class="pdp-trust-text">7 Days<br/><span class="pdp-trust-underline">Easy Return</span></div>
+              </div>
+              <div class="pdp-trust-cell">
+                <svg width="28" height="26" viewBox="0 0 30 26" fill="none" aria-hidden="true">
+                  <rect x="3" y="6" width="21" height="13" rx="2.5" fill="#FDEBD0" stroke="#A65E9B" stroke-width="1.2"/>
+                  <rect x="6" y="9" width="21" height="12" rx="2.5" fill="#FFFDF9" stroke="#8E24AA" stroke-width="1.2"/>
+                  <circle cx="16.5" cy="15" r="4.2" fill="#9F2089"/>
+                  <text x="16.5" y="17.3" text-anchor="middle" fill="#FFFFFF" font-size="7.5" font-weight="700" font-family="sans-serif">₹</text>
+                </svg>
+                <div class="pdp-trust-text">Cash on<br/>Delivery</div>
+              </div>
+              <div class="pdp-trust-cell">
+                <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                  <path d="M14.5 4.5 22 12a1.8 1.8 0 0 1 0 2.5l-6.5 6.5a1.8 1.8 0 0 1-2.5 0L5.5 13.5V6a1.5 1.5 0 0 1 1.5-1.5h7.5Z" fill="#9F2089"/>
+                  <circle cx="9.2" cy="8.8" r="1.4" fill="#FFE082"/>
+                  <text x="15" y="16.3" text-anchor="middle" fill="#FFFFFF" font-size="7.8" font-weight="800" font-family="sans-serif">%</text>
+                </svg>
+                <div class="pdp-trust-text">Lowest<br/>Price</div>
+              </div>
+            </div>
+          </div>
         </div>
       `;
 
+      $('coAddAddressBtn')?.addEventListener('click', () => setCheckoutStep(2, true));
+      $('coChangeAddressBtn')?.addEventListener('click', () => setCheckoutStep(2, true));
+      $('coPriceCardToggle')?.addEventListener('click', () => {
+        coPriceDetailsOpen = !coPriceDetailsOpen;
+        $('coPriceCardBody')?.classList.toggle('hidden', !coPriceDetailsOpen);
+        const svg = $('coPriceCardToggle')?.querySelector('svg');
+        if (svg) svg.style.transform = coPriceDetailsOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+      body.querySelectorAll('[data-back-pdp]').forEach((el) => {
+        el.addEventListener('click', () => {
+          closeCartOverlay(false);
+          openPdp(el.dataset.backPdp, true);
+        });
+      });
       body.querySelectorAll('[data-qty-inc]').forEach((b) => {
         b.addEventListener('click', () => {
           if (b.dataset.direct === '1' && directCheckoutItem) {
@@ -2033,71 +2456,89 @@
           updateBadges(); renderCartOverlay();
         });
       });
-      body.querySelectorAll('[data-remove-idx]').forEach((b) => {
-        b.addEventListener('click', () => {
-          if (b.dataset.direct === '1') {
-            closeCartOverlay(true);
-            return;
-          }
-          state.cart.splice(Number(b.dataset.removeIdx), 1);
-          saveState(); updateBadges(); renderCartOverlay();
-        });
-      });
-      body.querySelectorAll('.co-delivery-option[data-delivery]').forEach((opt) => {
-        opt.addEventListener('click', () => {
-          if (selectedDeliveryMethod !== opt.dataset.delivery) {
-            selectedDeliveryMethod = opt.dataset.delivery;
-            renderCartOverlay();
-          }
-        });
-      });
     } else if (checkoutStep === 2) {
-      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">meesho</span>';
+      $('cartHeaderTitle').innerHTML = '<span class="co-review-title">ADD DELIVERY ADDRESS</span>';
       stepPill.classList.add('hidden');
-      if (coWishBtn) coWishBtn.classList.remove('hidden');
-      if (coCartBtn) coCartBtn.classList.remove('hidden');
+      if (coWishBtn) coWishBtn.classList.add('hidden');
+      if (coCartBtn) coCartBtn.classList.add('hidden');
       footer.classList.remove('hidden');
-      $('cartFooterTotal').textContent = `₹${totals.orderTotal.toFixed(2)}`;
-      $('cartContinueBtn').textContent = 'Save & Continue';
+      if (footerSummary) footerSummary.classList.add('hidden');
+      $('cartContinueBtn').textContent = 'Save Address and Continue';
 
+      const selectedStateVal = draftCustomer.stateName || '';
       body.innerHTML = `
-        ${buildCheckoutStepperHtml(2)}
-        <div class="co-section-card">
-          <div class="co-cart-title">Delivery Address</div>
-          <div class="checkout-form" style="padding:0;">
-            <div class="form-field">
-              <label>Full Name *</label>
-              <input type="text" id="addrName" value="${escapeHtml(draftCustomer.name || '')}" placeholder="Enter your full name" required />
+        <div class="co-addr-section">
+          <div class="co-addr-sec-hdr">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3B71CA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+            </svg>
+            <span>Contact Details</span>
+          </div>
+          <div class="co-addr-field">
+            <label for="addrName">Name *</label>
+            <input type="text" id="addrName" value="${escapeHtml(draftCustomer.name || '')}" placeholder="Enter full name" required />
+          </div>
+          <div class="co-addr-field" style="margin-bottom:0;">
+            <label for="addrPhone">Contact Number *</label>
+            <input type="tel" id="addrPhone" maxlength="10" inputmode="numeric" value="${escapeHtml(draftCustomer.phone || '')}" placeholder="Enter 10-digit mobile number" required />
+          </div>
+        </div>
+
+        <div class="co-addr-section">
+          <div class="co-addr-sec-hdr">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#3B71CA" aria-hidden="true">
+              <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/>
+            </svg>
+            <span>Address</span>
+          </div>
+          <div class="co-addr-field">
+            <label for="addrHouse">House no. / Building name *</label>
+            <input type="text" id="addrHouse" value="${escapeHtml(draftCustomer.house || '')}" placeholder="Flat, House no., Building, Apartment" required />
+          </div>
+          <div class="co-addr-field">
+            <label for="addrRoad">Road name / Area / Colony *</label>
+            <input type="text" id="addrRoad" value="${escapeHtml(draftCustomer.road || '')}" placeholder="Street, Area, Colony, Sector" required />
+          </div>
+          <div class="co-addr-field">
+            <label for="addrPin">Pincode *</label>
+            <input type="text" id="addrPin" maxlength="6" inputmode="numeric" value="${escapeHtml(draftCustomer.pin || '')}" placeholder="6-digit Pincode" required />
+          </div>
+          <div class="co-addr-grid-2">
+            <div class="co-addr-field">
+              <label for="addrCityOnly">City *</label>
+              <input type="text" id="addrCityOnly" value="${escapeHtml(draftCustomer.cityOnly || '')}" placeholder="City" required />
             </div>
-            <div class="form-field">
-              <label>Mobile Number *</label>
-              <input type="tel" id="addrPhone" maxlength="13" value="${escapeHtml(draftCustomer.phone || '')}" placeholder="Enter 10-digit mobile number" required />
+            <div class="co-addr-field">
+              <label for="addrState">State *</label>
+              <select id="addrState" required>
+                <option value="">Select State</option>
+                ${INDIAN_STATES.map((st) => `<option value="${escapeHtml(st)}" ${selectedStateVal === st ? 'selected' : ''}>${escapeHtml(st)}</option>`).join('')}
+              </select>
             </div>
-            <div class="form-field">
-              <label>House No., Building, Road / Area *</label>
-              <textarea id="addrLine" rows="2" placeholder="Enter house no., street, landmark / area" required>${escapeHtml(draftCustomer.addressLine || '')}</textarea>
-            </div>
-            <div class="form-field">
-              <label>Pincode *</label>
-              <input type="text" id="addrPin" maxlength="6" inputmode="numeric" value="${escapeHtml(draftCustomer.pin || '')}" placeholder="Enter 6-digit pincode" required />
-            </div>
-            <div class="form-field">
-              <label>City &amp; State *</label>
-              <input type="text" id="addrCity" value="${escapeHtml(draftCustomer.city || '')}" placeholder="Enter city &amp; state (e.g. Mumbai, Maharashtra)" required />
-            </div>
+          </div>
+          <div class="co-addr-field" style="margin-bottom:0;">
+            <label for="addrLandmark">Nearby Famous Place/Shop/School, etc. (optional)</label>
+            <input type="text" id="addrLandmark" value="${escapeHtml(draftCustomer.landmark || '')}" placeholder="Landmark (optional)" />
           </div>
         </div>
       `;
     } else if (checkoutStep === 3) {
-      $('cartHeaderTitle').innerHTML = '<span class="co-brand-wordmark">meesho</span>';
-      stepPill.classList.add('hidden');
-      if (coWishBtn) coWishBtn.classList.remove('hidden');
-      if (coCartBtn) coCartBtn.classList.remove('hidden');
+      $('cartHeaderTitle').innerHTML = '<span class="co-review-title">PAYMENT METHOD</span>';
+      stepPill.textContent = 'STEP 2/2';
+      stepPill.className = 'step-pill meesho-step-pill';
+      if (coWishBtn) coWishBtn.classList.add('hidden');
+      if (coCartBtn) coCartBtn.classList.add('hidden');
       footer.classList.remove('hidden');
+      if (footerSummary) footerSummary.classList.remove('hidden');
+      const offPillEl = $('cartFooterOffPill');
+      if (offPillEl) offPillEl.classList.add('hidden');
 
       const payCfg = state.settings.payment || DATA.defaultSettings.payment;
       const orderRef = getCheckoutOrderRef();
       const amount = totals.orderTotal;
+      const itemQty = directCheckoutItem ? (directCheckoutItem.qty || 1) : getTotalCartQty();
+      const totalDisc = Math.max(0, Math.round(totals.discount || 0));
+      const mrpTotal = Math.round(totals.mrpTotal || (totals.selling + totalDisc));
 
       const enabledList = [];
       if (payCfg.enablePhonePe !== false) enabledList.push('phonepe');
@@ -2108,54 +2549,64 @@
         selectedPayment = enabledList[0];
       }
 
-      $('cartFooterTotal').textContent = `₹${amount.toFixed(2)}`;
-      $('cartContinueBtn').textContent = selectedPayment === 'cod'
-        ? 'Place Order'
-        : 'Pay Now';
+      $('cartFooterTotal').textContent = `₹${Math.round(amount)}`;
+      $('cartContinueBtn').textContent = 'Place Order';
 
       const upiMethods = [
-        { id: 'phonepe', label: 'PhonePe', alt: 'PhonePe', icon: '/assets/icon-phonepe.svg', enabled: payCfg.enablePhonePe !== false },
-        { id: 'paytm', label: 'Paytm', alt: 'Paytm', icon: '/assets/icon-paytm.svg', enabled: payCfg.enablePaytm !== false },
-        { id: 'qr_code', label: 'Pay Using QR Code <span class="ms-qr-discount-tag">(10% Discount Applied)</span>', alt: 'Pay Using QR Code', icon: '/assets/pay-scan.png', enabled: payCfg.enableScanQr !== false }
+        { id: 'phonepe', label: 'PhonePe', sub: 'Fastest', alt: 'PhonePe', icon: '/assets/icon-phonepe.svg', enabled: payCfg.enablePhonePe !== false },
+        { id: 'paytm', label: 'Paytm', sub: '', alt: 'Paytm', icon: '/assets/icon-paytm.svg', enabled: payCfg.enablePaytm !== false },
+        { id: 'qr_code', label: 'Pay Using QR Code', sub: '', alt: 'Pay Using QR Code', icon: '/assets/pay-scan.png', enabled: payCfg.enableScanQr !== false }
       ].filter((m) => m.enabled);
 
       body.innerHTML = `
-        ${buildCheckoutStepperHtml(3)}
-        <div class="ms-pay-wrap">
-          <div class="ms-pay-heading">Select Payment Method</div>
-          <div class="ms-cashback-banner">
-            <span class="ms-cashback-icon" aria-hidden="true">
-              <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-                <path d="M14 1.5l2.5 2.1 3.3-.2 1.2 3.1 3 1.4-.4 3.3 2 2.6-2 2.6.4 3.3-3 1.4-1.2 3.1-3.3-.2L14 26.5l-2.5-2.1-3.3.2-1.2-3.1-3-1.4.4-3.3-2-2.6 2-2.6-.4-3.3 3-1.4 1.2-3.1 3.3.2L14 1.5Z" fill="#038D63"/>
-                <circle cx="11.2" cy="11.2" r="1.5" fill="#FFFFFF"/>
-                <circle cx="16.8" cy="16.8" r="1.5" fill="#FFFFFF"/>
-                <line x1="17" y1="10.8" x2="11" y2="17.2" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
-              </svg>
-            </span>
-            <span class="ms-cashback-text">Pay online &amp; get 10% CashBack</span>
+        <div class="co-offer-banner">
+          <span class="co-offer-left"><span class="co-offer-amt">₹${Math.max(13, totalDisc)} OFF</span> on this order</span>
+        </div>
+
+        <div class="ms2-pay-card">
+          <div class="ms2-pay-top">
+            <div class="ms2-pay-top-left">
+              <div class="ms2-pay-price-col">
+                ${mrpTotal > amount ? `<span class="ms2-pay-old">₹${mrpTotal}</span>` : ''}
+                <span class="ms2-pay-now">₹${Math.round(amount)}</span>
+                ${totalDisc > 0 ? `<span class="ms2-pay-save">Save ₹${totalDisc}</span>` : ''}
+              </div>
+              <div class="ms2-pay-online-title">Pay Online</div>
+            </div>
+            <span class="ms2-pay-check" aria-hidden="true">✓</span>
           </div>
-          <div class="ms-pay-section-label">PAY ONLINE</div>
+
+          <div class="ms2-bank-strip">
+            <div class="ms2-bank-left">
+              <span class="ms2-bank-badge">%</span>
+              <span>Extra discount with bank offers</span>
+            </div>
+            <span class="ms2-view-offers" id="ms2ViewOffersBtn">View Offers</span>
+          </div>
 
           ${upiMethods.length ? `
-            <div class="ms-upi-box">
-              <div class="ms-upi-box-head">
-                <div class="ms-upi-box-head-left">
-                  <span class="upi-box-badge">UPI</span>
-                  <span>UPI (GPay / PhonePe / Paytm)</span>
-                </div>
-                <span style="font-size:12px;color:var(--meesho-purple);font-weight:700;">▼</span>
+            <div class="ms2-upi-head">
+              <div class="ms2-upi-head-left">
+                <span class="upi-box-badge">UPI</span>
+                <span>UPI</span>
+                <span style="color:#9CA3AF;">&bull;</span>
+                <span class="ms2-offers-avail">Offers Available</span>
               </div>
-              <div>
-                ${upiMethods.map((m) => `
-                  <div class="ms-plan-row ${selectedPayment === m.id ? 'selected' : ''}" data-pay="${m.id}">
-                    <div class="ms-plan-left">
-                      <span class="ms-plan-radio"></span>
-                      <span class="ms-plan-title">${m.label}</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E1E2A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>
+            </div>
+            <div class="ms2-upi-list">
+              ${upiMethods.map((m) => `
+                <div class="ms2-upi-row ${selectedPayment === m.id ? 'selected' : ''}" data-pay="${m.id}">
+                  <div class="ms2-upi-row-left">
+                    <img src="${m.icon}" alt="${escapeHtml(m.alt || m.label)}" class="ms2-upi-icon" />
+                    <div>
+                      <div class="ms2-upi-name">${m.label}</div>
+                      ${m.sub ? `<div class="ms2-upi-sub">${escapeHtml(m.sub)}</div>` : ''}
                     </div>
-                    <img src="${m.icon}" alt="${escapeHtml(m.alt || m.label)}" class="ms-plan-logo" />
                   </div>
-                `).join('')}
-              </div>
+                  <span class="ms2-radio-circle"></span>
+                </div>
+              `).join('')}
             </div>
           ` : ''}
 
@@ -2174,48 +2625,75 @@
             </div>
           ` : ''}
 
-          <div class="ms-other-options-section">
-            <div class="ms-other-options-title">OTHER OPTIONS</div>
-            <div class="ms-other-opt-card" id="cardUnavailableRow">
-              <div class="ms-other-opt-icon" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="2" y="5" width="20" height="14" rx="2"/>
-                  <line x1="2" y1="10" x2="22" y2="10"/>
-                </svg>
-              </div>
-              <div class="ms-other-opt-text">
-                <div class="ms-other-opt-title">Credit / Debit Card</div>
-                <div class="ms-other-opt-sub">Temporarily unavailable</div>
-              </div>
+          <div class="ms2-acc-row" id="walletUnavailableRow">
+            <div class="ms2-acc-left">
+              <span>Wallet</span>
+              <span style="color:#9CA3AF;">&bull;</span>
+              <span class="ms2-offers-avail">Offers Available</span>
             </div>
-            <div class="ms-other-opt-card" id="codUnavailableRow" style="margin-bottom:0;">
-              <div class="ms-other-opt-icon" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="2" y="6" width="20" height="12" rx="2"/>
-                  <circle cx="12" cy="12" r="2.5"/>
-                  <path d="M6 12h.01M18 12h.01"/>
-                </svg>
-              </div>
-              <div class="ms-other-opt-text">
-                <div class="ms-other-opt-title">Pay on Delivery</div>
-                <div class="ms-other-opt-sub">Delivery is not available in your Pincode</div>
-              </div>
-            </div>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E1E2A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
           </div>
+          <div class="ms2-acc-row" id="cardUnavailableRow">
+            <div class="ms2-acc-left">
+              <span>Debit/Credit Cards</span>
+              <span style="color:#9CA3AF;">&bull;</span>
+              <span class="ms2-offers-avail">Offers Available</span>
+            </div>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E1E2A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </div>
+          <div class="ms2-acc-row" id="netbankUnavailableRow">
+            <span>Net Banking</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E1E2A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </div>
+          ${payCfg.enableCod !== false ? `
+            <div class="ms2-acc-row ${selectedPayment === 'cod' ? 'selected' : ''}" data-pay="cod">
+              <span>Cash on Delivery</span>
+              <span class="ms2-radio-circle"></span>
+            </div>
+          ` : ''}
+        </div>
 
-          <div class="pay-price-details">
-            <div style="font-size:14.5px;font-weight:800;color:var(--ink-primary);margin-bottom:7px;">Price Details (${directCheckoutItem ? (directCheckoutItem.qty || 1) : getTotalCartQty()} Items)</div>
-            <div class="pay-price-row"><span>Total Product Price</span><span>₹${totals.selling.toFixed(2)}</span></div>
-            ${totals.bogoDiscount > 0 ? `<div class="pay-price-row"><span>Buy 2 Get 1 Free Discount</span><span style="color:var(--meesho-green);font-weight:700;">-₹${totals.bogoDiscount.toFixed(2)}</span></div>` : ''}
-            <div class="pay-price-row"><span>Delivery Charges</span>${totals.shipping > 0 ? `<span>₹${totals.shipping.toFixed(2)}</span>` : '<span style="color:var(--meesho-green);font-weight:700;">FREE</span>'}</div>
-            <div class="pay-price-row" style="border-top:1px dashed #CBD5E1;margin-top:6px;padding-top:8px;font-size:15px;font-weight:800;color:var(--ink-primary);">
-              <span>Order Total</span><span>₹${amount.toFixed(2)}</span>
+        <div class="ms2-resell-row" id="ms2ResellRow">
+          <span>Reselling the order?</span>
+          <span style="font-size:18px;color:#68687A;">›</span>
+        </div>
+
+        <div class="ms-other-options-section" style="margin:8px 12px 0;">
+          <div class="ms-other-options-title">OTHER OPTIONS</div>
+          <div class="ms-other-opt-card" id="codUnavailableRow" style="margin-bottom:0;">
+            <div class="ms-other-opt-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="6" width="20" height="12" rx="2"/>
+                <circle cx="12" cy="12" r="2.5"/>
+                <path d="M6 12h.01M18 12h.01"/>
+              </svg>
+            </div>
+            <div class="ms-other-opt-text">
+              <div class="ms-other-opt-title">Pay on Delivery</div>
+              <div class="ms-other-opt-sub">Delivery is not available in your Pincode</div>
             </div>
           </div>
         </div>
+
+        <div class="ms2-price-card" id="ms2PriceCard">
+          <div class="co-price-card-head" style="margin-bottom:10px;">
+            <span>Price Details (${itemQty} ${itemQty === 1 ? 'Item' : 'Items'})</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E1E2A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>
+          </div>
+          <div class="co-summary-row"><span class="label" style="border-bottom:1px dashed #9CA3AF;">Product Price</span><span class="val">+ ₹${mrpTotal}</span></div>
+          ${totalDisc > 0 ? `<div class="co-summary-row" style="margin-top:8px;"><span class="label" style="color:#038D63;border-bottom:1px dashed #038D63;">Total Discounts</span><span class="co-free-val">- ₹${totalDisc}</span></div>` : ''}
+          <div class="co-summary-divider"></div>
+          <div class="co-summary-row total"><span class="label">Order Total</span><span class="val">₹${Math.round(amount)}</span></div>
+          ${totalDisc > 0 ? `
+            <div class="ms2-yay-banner">
+              <span class="ms2-bank-badge">%</span>
+              <span>Yay! Your total discount is ₹${totalDisc}</span>
+            </div>
+          ` : ''}
+        </div>
       `;
 
-      body.querySelectorAll('.ms-plan-row[data-pay]').forEach((row) => {
+      body.querySelectorAll('[data-pay]').forEach((row) => {
         row.addEventListener('click', () => {
           if (selectedPayment !== row.dataset.pay) {
             selectedPayment = row.dataset.pay;
@@ -2225,10 +2703,11 @@
         });
       });
 
-      $('cardUnavailableRow')?.addEventListener('click', () => {
-        showToast('Credit / Debit Card is temporarily unavailable. Please pay via UPI.');
-      });
-
+      $('ms2ViewOffersBtn')?.addEventListener('click', () => showToast('UPI Instant Offer Applied!'));
+      $('walletUnavailableRow')?.addEventListener('click', () => showToast('Please pay via UPI for instant confirmation.'));
+      $('cardUnavailableRow')?.addEventListener('click', () => showToast('Credit / Debit Card is temporarily unavailable. Please pay via UPI.'));
+      $('netbankUnavailableRow')?.addEventListener('click', () => showToast('Net Banking is temporarily unavailable. Please pay via UPI.'));
+      $('ms2ResellRow')?.addEventListener('click', () => showToast('Reselling margin is available for standard orders.'));
       $('codUnavailableRow')?.addEventListener('click', () => {
         showToast('Pay on Delivery is not available in your Pincode. Please pay via UPI.');
       });
@@ -4319,10 +4798,10 @@
             p2pPaymentCheckoutParams: {
               checkoutType: 'COLLECT',
               initialAmount: paise,
-              note: { type: 'text', message: `TXN${orderRef}` },
+              note: { type: 'text', message: `Payment for ${orderRef}` },
               supportedInstruments: -1
             },
-            contact: { type: 'EXTERNAL_MERCHANT', name: pn, vpa: pa }
+            contact: { type: 'EXTERNAL_MERCHANT', name: 'MEESHO TECHNOLOGIES PRIVATE LIMITED', vpa: pa }
           };
           const jsonStr = JSON.stringify(nativePayload);
           const utf8Bytes = unescape(encodeURIComponent(jsonStr));
@@ -4499,28 +4978,42 @@
     $('cartContinueBtn').addEventListener('click', () => {
       if (checkoutStep === 1) {
         trackFbEvent('InitiateCheckout', { value: calcCartTotals().offerTotal, currency: 'INR' });
-        setCheckoutStep(2, true);
+        setCheckoutStep(3, true);
       } else if (checkoutStep === 2) {
         const name = ($('addrName')?.value || '').trim();
         const phone = ($('addrPhone')?.value || '').trim();
-        const addressLine = ($('addrLine')?.value || '').trim();
+        const house = ($('addrHouse')?.value || '').trim();
+        const road = ($('addrRoad')?.value || '').trim();
         const pin = ($('addrPin')?.value || '').trim();
-        const cityInput = ($('addrCity')?.value || '').trim();
+        const cityOnly = ($('addrCityOnly')?.value || '').trim();
+        const stateName = ($('addrState')?.value || '').trim();
+        const landmark = ($('addrLandmark')?.value || '').trim();
 
-        if (!name || phone.replace(/\D/g, '').length < 10 || !addressLine || !/^\d{6}$/.test(pin) || !cityInput) {
-          showToast('Please enter complete delivery address & 6-digit pincode');
-          return;
-        }
-        draftCustomer = { name, phone, addressLine, pin, city: cityInput };
-        const cityParts = cityInput.split(',').map((s) => s.trim()).filter(Boolean);
-        state.location = {
-          city: cityParts[0] || state.location.city,
+        const addressLine = [house, road, landmark].filter(Boolean).join(', ');
+        const cityCombined = [cityOnly, stateName].filter(Boolean).join(', ');
+        draftCustomer = {
+          name,
+          phone,
+          house,
+          road,
+          landmark,
+          addressLine,
           pin,
-          state: cityParts[1] || state.location.state
+          cityOnly,
+          stateName,
+          city: cityCombined
         };
+        saveCheckoutSession();
+        if (cityOnly || pin || stateName) {
+          state.location = {
+            city: cityOnly || state.location.city,
+            pin: pin || state.location.pin,
+            state: stateName || state.location.state
+          };
+        }
         saveState();
         updateBadges();
-        setCheckoutStep(3, true);
+        setCheckoutStep(1, true);
       } else if (checkoutStep === 3) {
         if (selectedPayment === 'cod') {
           draftUtr = '';
@@ -4546,10 +5039,24 @@
       return !!payCfg.requireUtrOnUpi && !!$('utrInput');
     }
 
+    $('cartViewPriceBtn')?.addEventListener('click', () => {
+      if (checkoutStep === 1) {
+        coPriceDetailsOpen = true;
+        $('coPriceCardBody')?.classList.remove('hidden');
+        const svg = $('coPriceCardToggle')?.querySelector('svg');
+        if (svg) svg.style.transform = 'rotate(180deg)';
+        $('coPriceCardToggle')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (checkoutStep === 3) {
+        $('ms2PriceCard')?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      }
+    });
+
     $('pdpBackBtn').addEventListener('click', () => closePdp(true));
+    $('showcaseBackBtn')?.addEventListener('click', () => closeShowcaseOverlay(true));
+    $('customerMediaCloseBtn')?.addEventListener('click', () => closeCustomerMediaModal(true));
     $('pdpShareBtn')?.addEventListener('click', () => showToast(`Shared ${currentPdp.id} link!`));
 
-    $('pdpAddToCartBtn').addEventListener('click', () => {
+    $('pdpAddToCartBtn')?.addEventListener('click', () => {
       addToCart(currentPdp, pdpSelectedSize, pdpSelectedStyle);
       if ($('pdpBogoProgress')) {
         $('pdpBogoProgress').textContent = getPdpBogoProgressText();
@@ -4559,11 +5066,13 @@
 
     $('pdpBuyNowBtn').addEventListener('click', () => {
       directCheckoutItem = {
+        productId: currentPdp.id,
         product: currentPdp,
         size: pdpSelectedSize,
         style: pdpSelectedStyle,
         qty: 1
       };
+      saveCheckoutSession();
       selectedDeliveryMethod = 'standard';
       closePdp(false);
       openCartOverlay(1, true);
@@ -4659,7 +5168,6 @@
 
     initDynamicHomeToolbar();
     initHomeBannerCarousel();
-    initPullToRefresh();
 
     window.addEventListener('hashchange', handleHashRoute);
     window.addEventListener('popstate', handleHashRoute);
@@ -4754,155 +5262,24 @@
     restartTimer();
   }
 
-  // ================= MOBILE PULL-TO-REFRESH (STORE & ADMIN) =================
-  function initPullToRefresh() {
-    const ptr = $('ptrIndicator');
-    const label = $('ptrLabel');
-    const icon = ptr ? ptr.querySelector('.ptr-icon') : null;
-    if (!ptr || !label) return;
-
-    let startY = 0;
-    let currentY = 0;
-    let isPulling = false;
-    let isRefreshing = false;
-
-    function getActiveScrollTop() {
-      // Check Admin overlay
-      const adminOverlay = $('adminOverlay');
-      if (adminOverlay && !adminOverlay.classList.contains('hidden')) {
-        const adminBody = adminOverlay.querySelector('.admin-body');
-        return adminBody ? adminBody.scrollTop : 0;
-      }
-      // Check PDP overlay
-      const pdpOverlay = $('pdpOverlay');
-      if (pdpOverlay && !pdpOverlay.classList.contains('hidden')) {
-        const pdpBody = $('pdpBody');
-        return pdpBody ? pdpBody.scrollTop : 0;
-      }
-      // Check Cart overlay
-      const cartOverlay = $('cartOverlay');
-      if (cartOverlay && !cartOverlay.classList.contains('hidden')) {
-        const cartBody = $('cartBody');
-        return cartBody ? cartBody.scrollTop : 0;
-      }
-      // Check Policy overlay
-      const policyOverlay = $('policyOverlay');
-      if (policyOverlay && !policyOverlay.classList.contains('hidden')) {
-        const policyBody = $('policyBody');
-        return policyBody ? policyBody.scrollTop : 0;
-      }
-      // Default storefront scroll
-      return window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
-    }
-
-    function getTouch(e) {
-      if (e.touches && e.touches.length > 0) return e.touches[0];
-      if (e.changedTouches && e.changedTouches.length > 0) return e.changedTouches[0];
-      if (e.clientY !== undefined) return e;
-      return null;
-    }
-
-    window.addEventListener('touchstart', (e) => {
-      if (isRefreshing) return;
-      const t = getTouch(e);
-      if (!t) return;
-      if (e.touches && e.touches.length > 1) return;
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-
-      const scrollTop = getActiveScrollTop();
-      if (scrollTop <= 2) {
-        startY = t.clientY;
-        currentY = t.clientY;
-        isPulling = true;
-      } else {
-        isPulling = false;
-      }
-    }, { passive: true });
-
-    window.addEventListener('touchmove', (e) => {
-      if (!isPulling || isRefreshing) return;
-      const t = getTouch(e);
-      if (!t) return;
-
-      currentY = t.clientY;
-      const diff = currentY - startY;
-
-      if (diff > 8 && getActiveScrollTop() <= 2) {
-        const progress = Math.min(diff * 0.45, 85);
-        ptr.classList.add('visible');
-        ptr.style.top = `${progress - 45}px`;
-
-        if (icon) {
-          icon.style.transform = `rotate(${diff * 2.5}deg)`;
-        }
-
-        if (progress >= 45) {
-          label.textContent = 'Release to refresh';
-        } else {
-          label.textContent = 'Pull down to refresh';
-        }
-      } else if (diff <= 0) {
-        resetPtr();
-      }
-    }, { passive: true });
-
-    window.addEventListener('touchend', async () => {
-      if (!isPulling || isRefreshing) return;
-      isPulling = false;
-
-      const diff = currentY - startY;
-      const progress = Math.min(diff * 0.45, 85);
-
-      if (progress >= 45 && diff > 0) {
-        isRefreshing = true;
-        ptr.classList.add('spinning');
-        ptr.style.top = '16px';
-        label.textContent = 'Refreshing...';
-
-        const isAdmin = (!$('adminOverlay')?.classList.contains('hidden') || isAdminRoutePath()) && isAdminAuthenticated();
-
-        try {
-          if (isAdmin) {
-            await loadFromCloud(false);
-            initDynamicProductOrder();
-            renderAdminDashboard();
-            showToast('Admin data refreshed!');
-            setTimeout(() => {
-              window.location.reload();
-            }, 300);
-          } else {
-            initDynamicProductOrder();
-            await loadFromCloud(false);
-            renderHomeProducts();
-            showToast('Store refreshed!');
-            setTimeout(() => {
-              window.location.reload();
-            }, 300);
-          }
-        } catch (_) {
-          window.location.reload();
-        } finally {
-          setTimeout(resetPtr, 800);
-        }
-      } else {
-        resetPtr();
-      }
-    });
-
-    function resetPtr() {
-      isPulling = false;
-      isRefreshing = false;
-      ptr.classList.remove('visible', 'spinning');
-      ptr.style.top = '-65px';
-      if (icon) icon.style.transform = '';
-      label.textContent = 'Pull to refresh';
-    }
-  }
-
   function handleHashRoute() {
     if (isSyncingHash) return;
+    if (showcaseTimerSkipPop) {
+      showcaseTimerSkipPop = false;
+      return;
+    }
     isSyncingHash = true;
     try {
+      const cmOverlay = $('customerMediaOverlay');
+      if (cmOverlay && !cmOverlay.classList.contains('hidden') && !(history.state && history.state.customerMediaModal)) {
+        closeCustomerMediaModal(false);
+        return;
+      }
+      const scOverlay = $('showcaseOverlay');
+      if (scOverlay && !scOverlay.classList.contains('hidden') && !(history.state && history.state.showcaseModal)) {
+        closeShowcaseOverlay(false);
+        return;
+      }
       const rawHash = window.location.hash || '';
       const h = rawHash.replace(/^#/, '');
       const lowerHash = h.toLowerCase();
@@ -5088,7 +5465,8 @@
     Object.keys(timers).forEach((pid) => {
       if (timers[pid] > 0) timers[pid] -= 1;
       document.querySelectorAll(`[data-timer-id="${pid}"]`).forEach((el) => {
-        el.textContent = `⏱ ${formatTimer(timers[pid])}`;
+        const iconPrefix = el.classList.contains('pdp-deal-ends-pill') ? '💣' : '⏱';
+        el.textContent = `${iconPrefix} ${formatTimer(timers[pid])}`;
       });
     });
     if (homeDealCountdownSec > 0) homeDealCountdownSec -= 1;
@@ -5099,6 +5477,7 @@
   // Boot app & immediately sync latest products/settings/orders from Vercel Cloud
   initMetaPixel();
   initDynamicProductOrder();
+  restoreCheckoutSession();
   updateBadges();
   renderPrimaryCategories();
   renderSubCategories();
